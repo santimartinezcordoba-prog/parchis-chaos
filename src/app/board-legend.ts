@@ -3,6 +3,8 @@ import { makeIconCanvas } from '../render/board-print';
 import { COLOR_THEME, TILE_THEME } from '../render/board-theme';
 
 export function fillBoardLegend(routes: HTMLElement, tiles: HTMLElement): void {
+  routes.replaceChildren();
+  tiles.replaceChildren();
   for (const color of BOARD_COLORS) {
     const theme = COLOR_THEME[color];
     const route = ROUTES[color];

@@ -15,15 +15,16 @@ import {
   COMMON_TILES,
   FINISH,
   ROUTES,
+  type CorridorTile,
   tileAt,
   type BoardColor,
   type GridPoint,
 } from '../core/board';
+import { HOME_FLOOR, HOME_SLOTS, TILE_HEIGHT, homeLayout } from './board-layout';
 import { makeDeckTexture, makeEmblem, makeTilePrint, worldPoint } from './board-print';
 import { COLOR_THEME, TILE_THEME } from './board-theme';
 
 const TILE_WIDTH = 0.96;
-const TILE_HEIGHT = 0.29;
 const DECK_WIDTH = 19.3;
 
 const palette = {
@@ -94,18 +95,29 @@ function makeHouse(
   trim: MeshStandardMaterial,
 ) {
   const theme = COLOR_THEME[color];
-  const corner = worldPoint(tileAt(ROUTES[color].start));
+  const layout = homeLayout(color);
   const house = new Group();
-  house.position.set(Math.sign(corner.x) * 10.55, 0, Math.sign(corner.z) * 10.55);
+  house.position.set(layout.x, 0, layout.z);
 
   block(house, [3.74, 0.85, 3.74], [0, -0.44, 0], paints.base);
   block(house, [3.66, 0.15, 3.66], [0, -0.12, 0], trim);
   block(house, [3.3, 0.23, 3.3], [0, 0.08, 0], paints.edge);
-  block(house, [2.28, 0.12, 2.28], [0, 0.22, 0], paints.cream);
+  const courtyard = new Group();
+  courtyard.rotation.y = layout.angle;
+  house.add(courtyard);
+
+  const socketGeometry = new CylinderGeometry(0.35, 0.35, 0.06, 10);
+  for (const slot of HOME_SLOTS) {
+    const socket = new Mesh(socketGeometry, paints.trim);
+    socket.position.set(slot.x, HOME_FLOOR - 0.03, slot.z);
+    socket.receiveShadow = true;
+    courtyard.add(socket);
+  }
 
   const pavilion = new Group();
-  pavilion.rotation.y = Math.atan2(-house.position.x, -house.position.z);
-  house.add(pavilion);
+  pavilion.position.z = -0.73;
+  pavilion.scale.setScalar(0.69);
+  courtyard.add(pavilion);
 
   const paint = material(theme.color);
   block(pavilion, [2.02, 0.96, 1.79], [0, 0.76, 0], trim);
@@ -151,6 +163,7 @@ function goal(board: Group, paints: Record<keyof typeof palette, MeshStandardMat
   emblem.rotation.x = -Math.PI / 2;
   emblem.position.y = 0.372;
   board.add(emblem);
+  return podium;
 }
 
 function makeTileBodies(
@@ -214,7 +227,7 @@ export function createBoardMesh() {
   const common = makeTileBodies(commonPrints, tileGeometry, tilePaint);
   const corridors = makeTileBodies(corridorPrints, tileGeometry, tilePaint);
   board.add(makeWalkways(connections), common, corridors, makeTilePrint([...commonPrints, ...corridorPrints], TILE_WIDTH, TILE_HEIGHT + 0.002));
-  goal(board, paints);
+  const goalSurface = goal(board, paints);
 
   let objects = 0;
   board.traverse((object) => {
@@ -223,6 +236,8 @@ export function createBoardMesh() {
 
   return {
     board,
+    pickSurfaces: { common, corridors, goal: goalSurface },
+    corridorTiles: corridorPrints.map(({ point }): CorridorTile => point),
     commonCount: common.count,
     corridorCount: corridors.count,
     homeCount: houses.children.length,

@@ -18,6 +18,7 @@ test('renderiza en 3D y actualiza los contadores de F3', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.chaos!.snapshot().frames)).toBeGreaterThan(initial.frames);
   expect(initial.board).toEqual({ common: 68, corridors: 28, homes: 4 });
   expect(initial.camera.framed).toBe(true);
+  await page.getByText('Leyenda del tablero', { exact: true }).click();
   await expect(page.getByText('0 → 67', { exact: true })).toBeVisible();
   await expect(page.getByText('17 → 16', { exact: true })).toBeVisible();
   await expect(page.getByText('34 → 33', { exact: true })).toBeVisible();

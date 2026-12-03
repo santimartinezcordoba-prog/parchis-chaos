@@ -1,21 +1,21 @@
 import './style.css';
 import { SceneClock } from './app/scene-clock';
 import { fillBoardLegend } from './app/board-legend';
+import { required } from './app/dom';
+import { createLocalGame } from './app/local-game';
+import { createGame } from './core/rules';
+import type { Action, GameState } from './core/types';
 import { createBoardScene, type BoardScene } from './render/board-scene';
 
-type SceneSnapshot = ReturnType<BoardScene['snapshot']> & {
-  elapsedMs: number;
-  frames: number;
-  fps: number | null;
-};
+type GameSnapshot = ReturnType<BoardScene['snapshot']> & ReturnType<BoardScene['inspection']>
+  & ReturnType<ReturnType<typeof createLocalGame>['snapshot']> & {
+    revision: number;
+    elapsedMs: number;
+    frames: number;
+    fps: number | null;
+  };
 
-function required<T extends Element>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Falta el elemento ${selector}.`);
-  return element;
-}
-
-function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
+function startScene(scene: BoardScene, state: GameState, viewport: HTMLElement, canvas: HTMLCanvasElement): () => void {
   const diagnostics = required<HTMLElement>('#diagnostics');
   const toggle = required<HTMLButtonElement>('.diagnostic-toggle');
   const status = required<HTMLElement>('.scene-status');
@@ -29,9 +29,11 @@ function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
     calls: required<HTMLElement>('[data-metric="calls"]'),
     triangles: required<HTMLElement>('[data-metric="triangles"]'),
     objects: required<HTMLElement>('[data-metric="objects"]'),
+    revision: required<HTMLElement>('[data-metric="revision"]'),
   };
 
   const clock = new SceneClock();
+  const game = createLocalGame(state, scene, clock, canvas, required('.game-panel'));
   const numberFormat = new Intl.NumberFormat('es-ES');
   let frameCount = 0;
   let fps: number | null = null;
@@ -39,13 +41,13 @@ function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
   let sampledFrames = 0;
   let frameRequest: number;
 
-  function snapshot(): SceneSnapshot {
-    return { ...scene.snapshot(), elapsedMs: clock.elapsedMs, frames: frameCount, fps };
+  function metricsSnapshot() {
+    return { ...scene.snapshot(), revision: game.revision, elapsedMs: clock.elapsedMs, frames: frameCount, fps };
   }
 
   function showMetrics(): void {
     if (diagnostics.hidden) return;
-    const values = snapshot();
+    const values = metricsSnapshot();
     for (const key of Object.keys(metrics) as (keyof typeof metrics)[]) {
       const value = values[key];
       metrics[key].textContent = value === null ? '—' : numberFormat.format(value);
@@ -82,12 +84,21 @@ function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
       toggleDiagnostics();
     } else if (event.key.toLowerCase() === 'r') {
       recenter();
+    } else if (event.code === 'Space'
+      && !(event.target instanceof HTMLElement && event.target.closest('button, a, input, select, textarea, summary'))) {
+      event.preventDefault();
+      game.roll();
     }
+  }
+
+  function paint() {
+    scene.draw(clock.elapsedMs);
+    game.update();
   }
 
   function frame(timestampMs: number): void {
     clock.frame(timestampMs);
-    scene.draw();
+    paint();
     frameCount += 1;
 
     sampleStartedAt ??= timestampMs;
@@ -104,7 +115,7 @@ function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
 
   function resize(): void {
     scene.resize(viewport.clientWidth, viewport.clientHeight, window.devicePixelRatio);
-    scene.draw();
+    paint();
     showMetrics();
   }
 
@@ -123,11 +134,13 @@ function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
   status.dataset.ready = 'true';
 
   if (import.meta.env.DEV) {
+    const snapshot = (): GameSnapshot => ({ ...metricsSnapshot(), ...game.snapshot(), ...scene.inspection() });
     window.chaos = {
       snapshot,
+      dispatch: game.dispatch,
       adelantar(ms: number) {
         clock.advanceBy(ms);
-        scene.draw();
+        paint();
         showMetrics();
         return snapshot();
       },
@@ -142,6 +155,7 @@ function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
     resetButton.removeEventListener('click', recenter);
     document.removeEventListener('keydown', onKeydown);
     delete window.chaos;
+    game.dispose();
     scene.dispose();
   };
 }
@@ -149,8 +163,9 @@ function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
 declare global {
   interface Window {
     chaos?: {
-      snapshot(): SceneSnapshot;
-      adelantar(ms: number): SceneSnapshot;
+      snapshot(): GameSnapshot;
+      adelantar(ms: number): GameSnapshot;
+      dispatch(action: Action): boolean;
     };
   }
 }
@@ -160,8 +175,20 @@ fillBoardLegend(required('.route-list'), required('.tile-list'));
 const canvas = required<HTMLCanvasElement>('.viewport canvas');
 const viewport = required<HTMLElement>('.viewport');
 
+function seedFromEnvironment(): number {
+  if (import.meta.env.DEV) {
+    const requested = new URLSearchParams(location.search).get('seed');
+    if (requested !== null && /^\d+$/.test(requested)) {
+      const seed = Number(requested);
+      if (Number.isSafeInteger(seed) && seed <= 0xffff_ffff) return seed;
+    }
+  }
+  return crypto.getRandomValues(new Uint32Array(1))[0]!;
+}
+
 try {
-  const stop = startScene(createBoardScene(canvas), viewport);
+  const state = createGame(seedFromEnvironment());
+  const stop = startScene(createBoardScene(canvas, state.players), state, viewport, canvas);
   if (import.meta.hot) import.meta.hot.dispose(stop);
 } catch (error) {
   console.error(error);

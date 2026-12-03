@@ -4,20 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#13121d" />
-    <title>Parchís Chaos · Tablero 3D</title>
+    <title>Parchís Chaos · Fichas y turnos</title>
   </head>
   <body>
     <main class="shell">
       <header class="masthead">
         <p class="project-label"><span class="project-mark" aria-hidden="true"></span> Parchís Chaos</p>
-        <p class="session-label">Sesión <strong>02</strong> de 08</p>
+        <p class="session-label">Sesión <strong>03</strong> de 08</p>
       </header>
 
       <section class="intro" aria-labelledby="title">
         <h1 id="title">Parchís <em>Chaos</em></h1>
         <div class="intro-detail">
-          <h2>Mundo 3D</h2>
-          <p>Un anillo común. Cuatro caminos hacia la meta.</p>
+          <h2>Fichas y turnos</h2>
+          <p>Control local de los cuatro colores.</p>
         </div>
       </section>
 
@@ -38,7 +38,7 @@
 
         <div class="viewer-body">
           <div class="viewport">
-            <canvas role="img" aria-label="Tablero 3D de 68 casillas, cuatro casas y corredores hacia una meta central"></canvas>
+            <canvas role="img" aria-label="Tablero 3D de 68 casillas con 16 fichas, cuatro casas y una meta central"></canvas>
             <p class="scene-error" role="status" hidden></p>
             <aside id="diagnostics" aria-label="Diagnóstico del render" hidden>
               <h2>Diagnóstico del render</h2>
@@ -48,11 +48,54 @@
                 <dt>Draw calls</dt><dd data-metric="calls">—</dd>
                 <dt>Triángulos</dt><dd data-metric="triangles">—</dd>
                 <dt>Objetos renderizables</dt><dd data-metric="objects">—</dd>
+                <dt>Revisión</dt><dd data-metric="revision">—</dd>
               </dl>
             </aside>
           </div>
 
-          <aside class="board-key" aria-label="Leyenda del tablero">
+          <aside class="game-panel" aria-label="Controles de turno">
+            <section aria-labelledby="turn-heading">
+              <div class="turn-header">
+                <div>
+                  <h3 id="turn-heading">Turno</h3>
+                  <p class="turn-color"></p>
+                </div>
+                <p class="round-label">Ronda <span class="round-value">1</span></p>
+              </div>
+
+              <div class="dice-row">
+                <div class="die-display" aria-live="polite" aria-label="Última tirada">
+                  <strong class="die-face">—</strong>
+                  <span class="die-source"></span>
+                </div>
+                <button type="button" class="roll-dice" aria-keyshortcuts="Space" disabled>
+                  <span>Tirar dado</span><kbd>Espacio</kbd>
+                </button>
+              </div>
+              <p class="turn-message" role="status"></p>
+            </section>
+
+            <section aria-labelledby="piece-heading">
+              <h3 id="piece-heading">Fichas del turno</h3>
+              <div class="piece-choices">
+                <button type="button" class="piece-button" aria-pressed="false" disabled><strong>Ficha 1</strong><small>Casa</small></button>
+                <button type="button" class="piece-button" aria-pressed="false" disabled><strong>Ficha 2</strong><small>Casa</small></button>
+                <button type="button" class="piece-button" aria-pressed="false" disabled><strong>Ficha 3</strong><small>Casa</small></button>
+                <button type="button" class="piece-button" aria-pressed="false" disabled><strong>Ficha 4</strong><small>Casa</small></button>
+              </div>
+              <button type="button" class="confirm-move" disabled>Mover ficha</button>
+            </section>
+
+            <section aria-labelledby="finish-heading" class="finish-section">
+              <h3 id="finish-heading">Fichas en meta</h3>
+              <ul class="player-progress"></ul>
+            </section>
+          </aside>
+        </div>
+
+        <details class="board-guide">
+          <summary>Leyenda del tablero</summary>
+          <div class="board-key">
             <section aria-labelledby="routes-title">
               <h3 id="routes-title">Recorridos</h3>
               <p>Salida → entrada</p>
@@ -62,8 +105,8 @@
               <h3 id="tiles-title">Casillas especiales</h3>
               <ul class="tile-list"></ul>
             </section>
-          </aside>
-        </div>
+          </div>
+        </details>
 
         <footer class="viewer-footer">
           <p class="scene-status" role="status">Iniciando WebGL…</p>
