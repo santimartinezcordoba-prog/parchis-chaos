@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#13121d" />
+    <title>Parchís Chaos · Prototipo 3D</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <p class="project-label"><span class="project-mark" aria-hidden="true"></span> Parchís Chaos</p>
+        <p class="session-label">Sesión <strong>01</strong> de 08</p>
+      </header>
+
+      <section class="intro" aria-labelledby="title">
+        <h1 id="title">Parchís <em>Chaos</em></h1>
+        <div class="intro-detail">
+          <h2>Prototipo 3D</h2>
+          <p>Prueba de cámara, iluminación y animación.</p>
+        </div>
+      </section>
+
+      <section class="viewer" aria-label="Prototipo 3D">
+        <div class="viewer-header">
+          <span class="viewer-label">Escena de prueba</span>
+          <button type="button" class="diagnostic-toggle" aria-keyshortcuts="F3" aria-controls="diagnostics"
+            aria-expanded="false" disabled>
+            <span>Diagnóstico</span><kbd>F3</kbd>
+          </button>
+        </div>
+
+        <div class="viewport">
+          <canvas role="img" aria-label="Cubo amarillo en rotación sobre una rejilla tridimensional"></canvas>
+          <p class="scene-error" role="status" hidden></p>
+          <aside id="diagnostics" aria-label="Diagnóstico del render" hidden>
+            <h2>Diagnóstico del render</h2>
+            <dl>
+              <dt>FPS</dt><dd data-metric="fps">—</dd>
+              <dt>Fotogramas</dt><dd data-metric="frames">—</dd>
+              <dt>Draw calls</dt><dd data-metric="calls">—</dd>
+              <dt>Triángulos</dt><dd data-metric="triangles">—</dd>
+              <dt>Objetos renderizables</dt><dd data-metric="objects">—</dd>
+            </dl>
+          </aside>
+        </div>
+
+        <footer class="viewer-footer">
+          <p class="scene-status" role="status">Iniciando WebGL…</p>
+          <p>Perspectiva <span class="footer-divider" aria-hidden="true"></span> <span class="fov">45°</span></p>
+        </footer>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
