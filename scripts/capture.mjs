@@ -3,7 +3,10 @@ import { dirname, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
-const destination = resolve(process.argv[2] ?? 'docs/evidencias/sesion-01.png');
+const args = process.argv.slice(2);
+const topDown = args.includes('--cenital');
+const file = topDown ? 'sesion-02-cenital.png' : 'sesion-02.png';
+const destination = resolve(args.find((arg) => arg !== '--cenital') ?? `docs/evidencias/${file}`);
 const server = await createServer({
   server: { host: '127.0.0.1', port: 0 },
 });
@@ -21,11 +24,16 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   await page.goto(`http://127.0.0.1:${address.port}/`);
   await page.getByText('WebGL activo').waitFor();
-  await page.keyboard.press('F3');
+  if (topDown) {
+    await page.getByRole('button', { name: 'Cenital' }).click();
+    await page.waitForFunction(() => window.chaos?.snapshot().camera.view === 'top');
+  } else {
+    await page.keyboard.press('F3');
+  }
   await page.waitForFunction(() => window.chaos?.snapshot().fps > 0);
 
   const evidence = await page.evaluate(() => {
-    const gl = document.querySelector('canvas').getContext('webgl2');
+    const gl = document.querySelector('.viewport canvas').getContext('webgl2');
     const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
     return {
       ...window.chaos.snapshot(),

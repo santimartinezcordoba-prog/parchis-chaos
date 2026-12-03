@@ -4,50 +4,70 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#13121d" />
-    <title>Parchís Chaos · Prototipo 3D</title>
+    <title>Parchís Chaos · Tablero 3D</title>
   </head>
   <body>
     <main class="shell">
       <header class="masthead">
         <p class="project-label"><span class="project-mark" aria-hidden="true"></span> Parchís Chaos</p>
-        <p class="session-label">Sesión <strong>01</strong> de 08</p>
+        <p class="session-label">Sesión <strong>02</strong> de 08</p>
       </header>
 
       <section class="intro" aria-labelledby="title">
         <h1 id="title">Parchís <em>Chaos</em></h1>
         <div class="intro-detail">
-          <h2>Prototipo 3D</h2>
-          <p>Prueba de cámara, iluminación y animación.</p>
+          <h2>Mundo 3D</h2>
+          <p>Un anillo común. Cuatro caminos hacia la meta.</p>
         </div>
       </section>
 
-      <section class="viewer" aria-label="Prototipo 3D">
+      <section class="viewer" aria-label="Tablero 3D">
         <div class="viewer-header">
-          <span class="viewer-label">Escena de prueba</span>
-          <button type="button" class="diagnostic-toggle" aria-keyshortcuts="F3" aria-controls="diagnostics"
-            aria-expanded="false" disabled>
-            <span>Diagnóstico</span><kbd>F3</kbd>
-          </button>
+          <h2 class="viewer-label">Tablero 3D</h2>
+          <div class="viewer-actions">
+            <button type="button" class="view-toggle" aria-pressed="false" disabled>Cenital</button>
+            <button type="button" class="view-reset" aria-keyshortcuts="R" disabled>
+              <span>Recentrar</span><kbd>R</kbd>
+            </button>
+            <button type="button" class="diagnostic-toggle" aria-keyshortcuts="F3" aria-controls="diagnostics"
+              aria-expanded="false" disabled>
+              <span>Diagnóstico</span><kbd>F3</kbd>
+            </button>
+          </div>
         </div>
 
-        <div class="viewport">
-          <canvas role="img" aria-label="Cubo amarillo en rotación sobre una rejilla tridimensional"></canvas>
-          <p class="scene-error" role="status" hidden></p>
-          <aside id="diagnostics" aria-label="Diagnóstico del render" hidden>
-            <h2>Diagnóstico del render</h2>
-            <dl>
-              <dt>FPS</dt><dd data-metric="fps">—</dd>
-              <dt>Fotogramas</dt><dd data-metric="frames">—</dd>
-              <dt>Draw calls</dt><dd data-metric="calls">—</dd>
-              <dt>Triángulos</dt><dd data-metric="triangles">—</dd>
-              <dt>Objetos renderizables</dt><dd data-metric="objects">—</dd>
-            </dl>
+        <div class="viewer-body">
+          <div class="viewport">
+            <canvas role="img" aria-label="Tablero 3D de 68 casillas, cuatro casas y corredores hacia una meta central"></canvas>
+            <p class="scene-error" role="status" hidden></p>
+            <aside id="diagnostics" aria-label="Diagnóstico del render" hidden>
+              <h2>Diagnóstico del render</h2>
+              <dl>
+                <dt>FPS</dt><dd data-metric="fps">—</dd>
+                <dt>Fotogramas</dt><dd data-metric="frames">—</dd>
+                <dt>Draw calls</dt><dd data-metric="calls">—</dd>
+                <dt>Triángulos</dt><dd data-metric="triangles">—</dd>
+                <dt>Objetos renderizables</dt><dd data-metric="objects">—</dd>
+              </dl>
+            </aside>
+          </div>
+
+          <aside class="board-key" aria-label="Leyenda del tablero">
+            <section aria-labelledby="routes-title">
+              <h3 id="routes-title">Recorridos</h3>
+              <p>Salida → entrada</p>
+              <ul class="route-list"></ul>
+            </section>
+            <section aria-labelledby="tiles-title">
+              <h3 id="tiles-title">Casillas especiales</h3>
+              <ul class="tile-list"></ul>
+            </section>
           </aside>
         </div>
 
         <footer class="viewer-footer">
           <p class="scene-status" role="status">Iniciando WebGL…</p>
-          <p>Perspectiva <span class="footer-divider" aria-hidden="true"></span> <span class="fov">45°</span></p>
+          <p class="view-status">Perspectiva</p>
         </footer>
       </section>
     </main>

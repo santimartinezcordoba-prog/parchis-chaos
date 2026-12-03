@@ -1,8 +1,9 @@
 import './style.css';
 import { SceneClock } from './app/scene-clock';
-import { createCubeScene, type CubeScene } from './render/cube-scene';
+import { fillBoardLegend } from './app/board-legend';
+import { createBoardScene, type BoardScene } from './render/board-scene';
 
-type SceneSnapshot = ReturnType<CubeScene['snapshot']> & {
+type SceneSnapshot = ReturnType<BoardScene['snapshot']> & {
   elapsedMs: number;
   frames: number;
   fps: number | null;
@@ -14,10 +15,14 @@ function required<T extends Element>(selector: string): T {
   return element;
 }
 
-function startScene(scene: CubeScene, viewport: HTMLElement): () => void {
+function startScene(scene: BoardScene, viewport: HTMLElement): () => void {
   const diagnostics = required<HTMLElement>('#diagnostics');
   const toggle = required<HTMLButtonElement>('.diagnostic-toggle');
   const status = required<HTMLElement>('.scene-status');
+  const viewStatus = required<HTMLElement>('.view-status');
+  const topButton = required<HTMLButtonElement>('.view-toggle');
+  const resetButton = required<HTMLButtonElement>('.view-reset');
+  let topDown = false;
   const metrics = {
     fps: required<HTMLElement>('[data-metric="fps"]'),
     frames: required<HTMLElement>('[data-metric="frames"]'),
@@ -53,15 +58,36 @@ function startScene(scene: CubeScene, viewport: HTMLElement): () => void {
     showMetrics();
   }
 
+  function updateViewLabel(): void {
+    topButton.setAttribute('aria-pressed', String(topDown));
+    viewStatus.textContent = topDown ? 'Vista cenital' : 'Perspectiva';
+  }
+
+  function toggleTopDown(): void {
+    topDown = !topDown;
+    scene.setTopDown(topDown);
+    updateViewLabel();
+  }
+
+  function recenter(): void {
+    topDown = false;
+    scene.recenter();
+    updateViewLabel();
+  }
+
   function onKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'F3' || event.repeat) return;
-    event.preventDefault();
-    toggleDiagnostics();
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'F3') {
+      event.preventDefault();
+      toggleDiagnostics();
+    } else if (event.key.toLowerCase() === 'r') {
+      recenter();
+    }
   }
 
   function frame(timestampMs: number): void {
     clock.frame(timestampMs);
-    scene.draw(clock.elapsedMs);
+    scene.draw();
     frameCount += 1;
 
     sampleStartedAt ??= timestampMs;
@@ -78,7 +104,7 @@ function startScene(scene: CubeScene, viewport: HTMLElement): () => void {
 
   function resize(): void {
     scene.resize(viewport.clientWidth, viewport.clientHeight, window.devicePixelRatio);
-    scene.draw(clock.elapsedMs);
+    scene.draw();
     showMetrics();
   }
 
@@ -88,8 +114,11 @@ function startScene(scene: CubeScene, viewport: HTMLElement): () => void {
   frameRequest = requestAnimationFrame(frame);
   toggle.disabled = false;
   toggle.addEventListener('click', toggleDiagnostics);
+  topButton.disabled = false;
+  topButton.addEventListener('click', toggleTopDown);
+  resetButton.disabled = false;
+  resetButton.addEventListener('click', recenter);
   document.addEventListener('keydown', onKeydown);
-  required<HTMLElement>('.fov').textContent = `${scene.fieldOfView}°`;
   status.textContent = 'WebGL activo';
   status.dataset.ready = 'true';
 
@@ -98,7 +127,7 @@ function startScene(scene: CubeScene, viewport: HTMLElement): () => void {
       snapshot,
       adelantar(ms: number) {
         clock.advanceBy(ms);
-        scene.draw(clock.elapsedMs);
+        scene.draw();
         showMetrics();
         return snapshot();
       },
@@ -109,6 +138,8 @@ function startScene(scene: CubeScene, viewport: HTMLElement): () => void {
     cancelAnimationFrame(frameRequest);
     resizeObserver.disconnect();
     toggle.removeEventListener('click', toggleDiagnostics);
+    topButton.removeEventListener('click', toggleTopDown);
+    resetButton.removeEventListener('click', recenter);
     document.removeEventListener('keydown', onKeydown);
     delete window.chaos;
     scene.dispose();
@@ -124,11 +155,13 @@ declare global {
   }
 }
 
-const canvas = required<HTMLCanvasElement>('canvas');
+fillBoardLegend(required('.route-list'), required('.tile-list'));
+
+const canvas = required<HTMLCanvasElement>('.viewport canvas');
 const viewport = required<HTMLElement>('.viewport');
 
 try {
-  const stop = startScene(createCubeScene(canvas), viewport);
+  const stop = startScene(createBoardScene(canvas), viewport);
   if (import.meta.hot) import.meta.hot.dispose(stop);
 } catch (error) {
   console.error(error);
