@@ -4,20 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#13121d" />
-    <title>Parchís Chaos · Partida local</title>
+    <title>Parchís Chaos · Sala de juego</title>
   </head>
   <body>
     <main class="shell">
       <header class="masthead">
         <p class="project-label"><span class="project-mark" aria-hidden="true"></span> Parchís Chaos</p>
-        <p class="session-label">Sesión <strong>04</strong> de 08</p>
+        <p class="session-label">Sesión <strong>05</strong> de 08</p>
       </header>
 
       <section class="intro" aria-labelledby="title">
         <h1 id="title">Parchís <em>Chaos</em></h1>
         <div class="intro-detail">
-          <h2>Partida local</h2>
-          <p>Un jugador contra tres bots.</p>
+          <h2>Sala de juego</h2>
+          <p>Juega contra la IA o comparte una sala por código.</p>
         </div>
       </section>
 
@@ -54,9 +54,40 @@
 
             <section class="match-overlay match-menu" aria-labelledby="match-title">
               <div class="match-card">
-                <h2 id="match-title">Juega contra la IA</h2>
-                <p>Lleva las cuatro fichas rojas a la meta antes que los tres bots.</p>
+                <h2 id="match-title">Jugar</h2>
                 <button class="start-match" type="button" disabled>Jugar contra IA</button>
+                <div class="online-options" hidden>
+                  <h3>Jugar en red</h3>
+                  <form class="room-create">
+                    <label for="room-capacity">Plazas</label>
+                    <div class="room-form-row">
+                      <select id="room-capacity" name="capacity">
+                        <option value="2">2 jugadores</option>
+                        <option value="3">3 jugadores</option>
+                        <option value="4">4 jugadores</option>
+                      </select>
+                      <button type="submit">Crear sala</button>
+                    </div>
+                  </form>
+                  <form class="room-join">
+                    <label for="room-join-code">Código de sala</label>
+                    <div class="room-form-row">
+                      <input id="room-join-code" name="code" type="text" maxlength="4" pattern="[A-Za-z]{4}" required
+                        autocomplete="off" autocapitalize="characters" spellcheck="false">
+                      <button type="submit">Unirse</button>
+                    </div>
+                  </form>
+                </div>
+                <p class="online-setup" hidden>Configura Supabase para habilitar las salas en red.</p>
+              </div>
+            </section>
+
+            <section class="match-overlay match-room" aria-labelledby="room-title" hidden>
+              <div class="match-card">
+                <h2 id="room-title">Sala en red</h2>
+                <p class="room-waiting-code" aria-label="Código de la sala" hidden></p>
+                <p class="room-waiting-status" role="status"></p>
+                <button class="close-room-waiting" type="button">Volver al menú</button>
               </div>
             </section>
 
@@ -153,6 +184,10 @@
 
         <footer class="viewer-footer">
           <p class="scene-status" role="status">Iniciando WebGL…</p>
+          <div class="online-footer" hidden>
+            <p class="online-status" role="status"></p>
+            <button type="button" class="close-room-active">Cerrar vista</button>
+          </div>
           <p class="view-status">Perspectiva</p>
         </footer>
       </section>

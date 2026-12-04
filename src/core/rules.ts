@@ -3,8 +3,9 @@ import { canLand, changePlayer, currentPlayer, isTrapped, occupantAt, pointOf, r
 import { rollDie } from './rng';
 import { PIECE_SLOTS, type Action, type ActionResult, type DomainEvent, type GameState, type ItemAction, type MoveChoice } from './types';
 
-export function createGame(seed: number, mode: 'local' | 'bots' = 'local'): GameState {
+export function createGame(seed: number, mode: 'local' | 'bots' | 'humans' = 'local', seats: 2 | 3 | 4 = 4): GameState {
   const initialSeed = seed >>> 0;
+  const colors = seats === 2 ? ['red', 'green'] as const : BOARD_COLORS.slice(0, seats);
   return {
     version: 1,
     seed: initialSeed,
@@ -13,7 +14,7 @@ export function createGame(seed: number, mode: 'local' | 'bots' = 'local'): Game
     phase: 'PRE_ROLL',
     round: 1,
     currentSeat: 0,
-    turnCounters: [1, 0, 0, 0],
+    turnCounters: colors.map((_, seat) => Number(seat === 0)),
     turnMoved: false,
     extraUsed: false,
     itemUsed: false,
@@ -25,8 +26,8 @@ export function createGame(seed: number, mode: 'local' | 'bots' = 'local'): Game
       turns: 0, turnsWithoutMove: 0, rolls: 0, extraRolls: 0, captures: 0, itemsUsed: 0,
       effects: { bomb: 0, portal: 0, box: 0, trap: 0, mine: 0 },
     },
-    players: BOARD_COLORS.map((color, seat) => ({
-      color, seat, kind: seat === 0 && mode === 'local' ? 'human' : 'bot', inventory: null,
+    players: colors.map((color, seat) => ({
+      color, seat, kind: mode === 'humans' || (seat === 0 && mode === 'local') ? 'human' : 'bot', inventory: null,
       pieces: PIECE_SLOTS.map((slot) => ({
         id: `${color}:${slot}`, owner: color, slot, progress: 'HOME', shieldExpiry: null, trapExpiry: null,
       })),

@@ -115,6 +115,7 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
     setTopDown: cameraRig.setTopDown,
     recenter: cameraRig.recenter,
     startRoll: dice.start,
+    showDiceFace: dice.showFace,
     animateMoves: pawns.animate,
     settle(state: GameState, atMs: number) {
       dice.update(atMs);
@@ -150,7 +151,7 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
       );
       cameraRig.camera.updateMatrixWorld();
       raycaster.setFromCamera(pointer, cameraRig.camera);
-      const hit = raycaster.intersectObjects(pickables, false)[0];
+      const hit = raycaster.intersectObjects(pickables, false).find(({ object }) => object.parent?.visible !== false);
       if (!hit) return undefined;
       if (hit.object === dice.mesh) return { kind: 'dice' };
       if (hit.object === pickSurfaces.goal) return { kind: 'destination', point: FINISH };

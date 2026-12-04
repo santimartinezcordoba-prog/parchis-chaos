@@ -3,6 +3,7 @@ import './style.css';
 import { SceneClock } from './app/scene-clock';
 import { fillBoardLegend } from './app/board-legend';
 import { required } from './app/dom';
+import { attachOnlineMenu } from './app/online-menu';
 import { createLocalGame } from './app/local-game';
 import { createGame } from './core/rules';
 import type { Action, GameState } from './core/types';
@@ -34,7 +35,9 @@ function startScene(scene: BoardScene, state: GameState, viewport: HTMLElement, 
   };
 
   const clock = new SceneClock();
-  const game = createLocalGame(state, seedFromEnvironment, scene, clock, canvas, required('.viewer'));
+  const viewer = required<HTMLElement>('.viewer');
+  const game = createLocalGame(state, seedFromEnvironment, scene, clock, canvas, viewer);
+  const releaseMenu = attachOnlineMenu(viewer, seedFromEnvironment, game);
   const numberFormat = new Intl.NumberFormat('es-ES');
   let frameCount = 0;
   let fps: number | null = null;
@@ -157,6 +160,7 @@ function startScene(scene: BoardScene, state: GameState, viewport: HTMLElement, 
     document.removeEventListener('keydown', onKeydown);
     delete window.chaos;
     game.dispose();
+    releaseMenu();
     scene.dispose();
   };
 }

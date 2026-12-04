@@ -7,7 +7,7 @@ import { formatDuration } from './match-timing';
 
 export type RollDisplay = Readonly<{ value: number; seat: number }>;
 export const ITEM_LABEL: Record<Item, string> = { SHIELD: 'Escudo', MINE: 'Bomba portátil' };
-export type MatchMode = 'menu' | 'countdown' | 'playing' | 'results';
+export type MatchMode = 'menu' | 'room' | 'countdown' | 'playing' | 'results';
 
 export function describePosition(piece: Piece, progress: Progress): string {
   if (progress === 'HOME') return 'Casa';
@@ -35,6 +35,8 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
   const playerList = required('.player-progress', panel);
   const menu = required<HTMLElement>('.match-menu', viewer);
   const start = required<HTMLButtonElement>('.start-match', menu);
+  const room = required<HTMLElement>('.match-room', viewer);
+  const inventoryRow = required<HTMLElement>('.inventory-row', panel);
   start.disabled = false;
   const countdown = required<HTMLElement>('.match-countdown', viewer);
   const countdownValue = required<HTMLElement>('.countdown-value', countdown);
@@ -55,7 +57,7 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
     number.className = 'finish-count';
     row.append(makeIconCanvas(theme.symbol, theme.rail, '#fff1cb'), label, number);
     playerList.append(row);
-    return { row, number };
+    return { color, row, number };
   });
   let mode: MatchMode | undefined;
 
@@ -80,9 +82,11 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
       pending: Action | null;
       message: string;
       durationMs: number;
+      onlineSeat: number | null | undefined;
     }) {
       if (mode !== view.mode) {
         menu.hidden = view.mode !== 'menu';
+        room.hidden = view.mode !== 'room';
         countdown.hidden = view.mode !== 'countdown';
         results.hidden = view.mode !== 'results';
         mode = view.mode;
@@ -93,7 +97,11 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
       const theme = COLOR_THEME[current.color];
       actor.textContent = theme.name;
       actor.style.setProperty('--seat-color', theme.color);
-      actorKind.textContent = current.kind === 'human' ? 'Tú' : 'Bot';
+      const online = view.onlineSeat !== undefined;
+      actorKind.textContent = online ? view.onlineSeat === current.seat ? 'Tú' : 'Rival'
+        : current.kind === 'human' ? 'Tú' : 'Bot';
+      timer.hidden = online;
+      inventoryRow.hidden = online;
       round.textContent = String(view.round);
       face.textContent = view.rolling ? '…' : view.lastRoll ? String(view.lastRoll.value) : '—';
       source.textContent = view.lastRoll ? COLOR_THEME[view.state.players[view.lastRoll.seat]!.color].name : '';
@@ -132,11 +140,14 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
         button.disabled = !view.pieces.includes(piece.id);
       });
 
-      view.state.players.forEach(({ pieces }, index) => {
-        const { row, number } = rows[index]!;
-        number.textContent = `${pieces.filter(({ progress }) => progress === 'FINISH').length}/4`;
-        row.toggleAttribute('data-current', view.seat === index);
-      });
+      for (const { color, row, number } of rows) {
+        const player = view.state.players.find((candidate) => candidate.color === color);
+        row.hidden = !player;
+        if (!player) continue;
+        number.textContent = `${player.pieces.filter(({ progress }) => progress === 'FINISH').length}/4`;
+        row.toggleAttribute('data-current', view.seat === player.seat);
+        row.title = online ? COLOR_THEME[color].name : `${COLOR_THEME[color].name}, ${player.kind === 'human' ? 'tú' : 'bot'}`;
+      }
 
       if (view.state.winner) {
         const winnerTheme = COLOR_THEME[view.state.winner];

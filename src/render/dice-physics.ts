@@ -104,6 +104,7 @@ export function createDicePhysics() {
       }
       return true;
     },
+    showFace: placeAtRest,
     settle() {
       if (active) placeAtRest(active.value);
     },

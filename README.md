@@ -1,8 +1,8 @@
 # Parchís Chaos
 
-Videojuego de estrategia y azar para navegador. La especificación de Parchís Chaos 1.0 define el alcance y las reglas. La sesión 4 completa el primer hito jugable, una partida local de un jugador contra tres bots en un tablero 3D.
+Videojuego de estrategia y azar para navegador. La especificación de Parchís Chaos 1.0 define el alcance y las reglas. La sesión 5 añade salas por código para compartir el tablero, las tiradas y los movimientos. La partida local contra tres bots sigue disponible sin credenciales.
 
-## Jugar
+## Jugar en local
 
 Usa Node 24 (también es compatible Node 22.13 o posterior de esa rama) y un navegador con WebGL 2. La partida local funciona sin credenciales.
 
@@ -21,6 +21,23 @@ Abre la URL que imprime Vite y pulsa **Jugar contra IA**. Si ya tienes un clon, 
 Un seis concede como máximo una tirada extra por turno base. En seguros se puede compartir espacio. Termina con el número exacto y gana al llevar tus cuatro fichas a la meta.
 
 Arrastra para girar y usa la rueda o una pinza para cambiar el zoom. **Cenital** alterna la vista superior, **Recentrar** o **R** recuperan la perspectiva inicial y **Diagnóstico** o **F3** abren los contadores de render.
+
+## Probar las salas en red
+
+1. Ejecuta `supabase start` con Docker y la CLI de Supabase. El proyecto incluye la migración y habilita Auth anónima para el entorno local.
+2. Copia `.env.example` a `.env.local`. Completa `VITE_SUPABASE_URL` con la URL de API y `VITE_SUPABASE_PUBLISHABLE_KEY` con la clave publicable o `anon`, disponibles en `supabase status`. El cliente usa exclusivamente una clave pública.
+3. Arranca Vite. Crea una sala de 2, 3 o 4 plazas en un perfil del navegador. En otro perfil o contexto privado, abre la misma aplicación y escribe el código. La vista compartida se activa cuando se llenan las plazas.
+4. Tira el dado y confirma un movimiento. Solo el color en turno puede enviar una acción. Todos los miembros ven la tirada y el avance.
+
+La sesión 5 sincroniza las acciones `ROLL` y `MOVE`. El anfitrión aplica el motor local al estado compartido. Listo, control del inicio, bots de sala, plazos en red, reconexión, migración y ranking pertenecen a la sesión 6.
+
+Para ejecutar la prueba con dos contextos de navegador, carga las dos variables públicas de `.env.local` en el proceso de Playwright.
+
+```sh
+node --env-file=.env.local node_modules/@playwright/test/cli.js test --grep 'sincroniza dos identidades'
+```
+
+`CHAOS_NET_CAPTURE_DIR` permite guardar una captura de cada contexto. El entorno de prueba debe tener aplicadas las migraciones. La suite local sigue disponible sin la configuración de Supabase.
 
 ## Verificar
 
@@ -49,7 +66,9 @@ Si ya tienes Chromium, proporciona su ruta mediante `CHAOS_CHROMIUM_PATH`. La ca
 
 - `src/core/` resuelve estado, reglas, RNG y decisiones de los bots. El simulador comparte ese motor.
 - `src/render/` muestra eventos y estado. Rapier simula el dado y su bandeja, y la escena orienta la cara según el valor del motor.
-- `src/app/` controla menú, cuenta atrás, reloj de turnos, HUD y entrada local.
+- `src/app/` controla menú, cuenta atrás, reloj, HUD y entrada.
+- `src/net/` gestiona Auth anónima, RPC, Realtime y el anfitrión.
+- `supabase/migrations/` contiene las tablas y su acceso por membresía y autoridad.
 - `src/main.ts` inicia la aplicación y conecta el bucle, los controles de cámara y el diagnóstico.
 
 En desarrollo, una URL como `/?seed=3` reproduce la secuencia del dado. `window.chaos.snapshot()` devuelve una copia del estado y las métricas. `window.chaos.adelantar(ms)` avanza el reloj virtual, los vencimientos y las animaciones. `window.chaos.dispatch(action)` aplica las mismas acciones validadas que el HUD.
@@ -58,6 +77,9 @@ En desarrollo, una URL como `/?seed=3` reproduce la secuencia del dado. `window.
 
 - [Diseño en una página](docs/diseno.md)
 - [Protocolo de red previsto](docs/red.md)
+- [Informe de la sesión 5](docs/sesiones/05.md)
+- [Captura del anfitrión](docs/evidencias/sesion-05-anfitrion.png)
+- [Captura del invitado](docs/evidencias/sesion-05-invitado.png)
 - [Informe de la sesión 4](docs/sesiones/04.md)
 - [Captura de la partida](docs/evidencias/sesion-04.png)
 - [Captura de resultados](docs/evidencias/sesion-04-final.png)

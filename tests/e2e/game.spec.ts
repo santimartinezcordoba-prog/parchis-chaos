@@ -95,11 +95,11 @@ test('arranca con cuenta atrás, usa Rapier y comprueba la salida y el avance po
 
 test('pasa al color siguiente con una tirada vacía y resuelve el plazo de 30 segundos', async ({ page }) => {
   await start(page, 1);
-  await advance(page, 3000);
+  await advanceToNext(page);
   await expect(page.locator('.turn-timer')).toHaveText('30 s');
   await advance(page, 29_000);
   await expect(page.locator('.turn-timer')).toHaveText('1 s');
-  await advance(page, 1000);
+  await advanceToNext(page);
   await expect(page.getByText('El dado está rodando.')).toBeVisible();
   await advanceToNext(page);
   await expect(page.getByRole('status').filter({ hasText: 'Rojo saca 2 y pasa turno.' })).toBeVisible();

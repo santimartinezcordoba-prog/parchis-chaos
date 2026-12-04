@@ -2,6 +2,12 @@
 
 Diseño para las sesiones 5 y 6 a partir de las páginas 07–08 de la especificación 1.0. La implementación comienza tras validar una partida local completa.
 
+## Implementación de la sesión 5
+
+La primera entrega de red crea salas de 2 a 4 plazas con Auth anónima. La plaza 0 pertenece al anfitrión inicial. La vista compartida se activa automáticamente al llenarse la sala. El anfitrión procesa las intenciones `ROLL` y `MOVE` con el motor de reglas local. El flujo de turnos por red todavía carece de reloj propio y de uso de objetos desde el cliente. La sesión 6 añadirá el ciclo completo del vestíbulo, los plazos, la reconexión, la migración y los resultados persistentes.
+
+La migración `20261204170000_rooms.sql` restringe lectura por membresía y canaliza las escrituras mediante RPC. Una solicitud pendiente por revisión y un id único evitan el doble envío. La confirmación del anfitrión comprueba la revisión vigente y guarda estado, eventos y confirmación juntos en Postgres. La época permanece fija en esta sesión. El cliente recibe notificaciones filtradas de Supabase Realtime y lee el estado persistido. Si ve un salto en revisiones, coloca las fichas directamente en el snapshot más reciente.
+
 ## Autoridad e identidad
 
 Supabase Auth proporciona un UID anónimo persistente. El anfitrión ejecuta el mismo motor puro que el modo local. Supabase Realtime distribuye cambios y Postgres conserva los datos y comprueba la identidad, pertenencia, rol y versión de quien escribe. El anfitrión es de confianza para las reglas. Un anfitrión modificado puede manipular la partida.

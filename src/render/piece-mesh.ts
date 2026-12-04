@@ -152,6 +152,7 @@ export function createPieceMeshes(players: readonly Player[]) {
   function settle(players: readonly Player[]) {
     motions = [];
     const positions = layoutPlayers(players);
+    for (const [id, { pawn }] of byId) pawn.visible = positions.has(id);
     for (const { pieces } of players) {
       for (const piece of pieces) {
         const item = byId.get(piece.id)!;
@@ -167,9 +168,9 @@ export function createPieceMeshes(players: readonly Player[]) {
     bodies: [...byBody.keys()],
     settle,
     visibleObjects() {
-      let count = byId.size * 2;
-      for (const { outline, shield, trap } of byId.values()) {
-        count += Number(outline.visible) + Number(shield.visible) + Number(trap.visible);
+      let count = 0;
+      for (const { pawn, outline, shield, trap } of byId.values()) {
+        if (pawn.visible) count += 2 + Number(outline.visible) + Number(shield.visible) + Number(trap.visible);
       }
       return count;
     },
@@ -224,7 +225,7 @@ export function createPieceMeshes(players: readonly Player[]) {
     snapshot() {
       return {
         moving: motions[0]?.pieceId ?? null,
-        pieces: Array.from(byId, ([id, { pawn }]) => ({
+        pieces: Array.from(byId).filter(([, { pawn }]) => pawn.visible).map(([id, { pawn }]) => ({
           id,
           position: { x: pawn.position.x, y: pawn.position.y, z: pawn.position.z },
         })),

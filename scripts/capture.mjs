@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 const args = process.argv.slice(2);
 const topDown = args.includes('--cenital');
 const final = args.includes('--final');
-const file = final ? 'sesion-04-final.png' : topDown ? 'sesion-04-cenital.png' : 'sesion-04.png';
+const file = final ? 'sesion-05-local-final.png' : topDown ? 'sesion-05-local-cenital.png' : 'sesion-05-local.png';
 const destination = resolve(args.find((arg) => !arg.startsWith('--')) ?? `docs/evidencias/${file}`);
 const server = await createServer({
   server: { host: '127.0.0.1', port: 0 },
