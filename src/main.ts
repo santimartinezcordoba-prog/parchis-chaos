@@ -1,3 +1,4 @@
+import { init as initRapier } from '@dimforge/rapier3d-compat';
 import './style.css';
 import { SceneClock } from './app/scene-clock';
 import { fillBoardLegend } from './app/board-legend';
@@ -33,7 +34,7 @@ function startScene(scene: BoardScene, state: GameState, viewport: HTMLElement, 
   };
 
   const clock = new SceneClock();
-  const game = createLocalGame(state, scene, clock, canvas, required('.game-panel'));
+  const game = createLocalGame(state, seedFromEnvironment, scene, clock, canvas, required('.viewer'));
   const numberFormat = new Intl.NumberFormat('es-ES');
   let frameCount = 0;
   let fps: number | null = null;
@@ -92,8 +93,8 @@ function startScene(scene: BoardScene, state: GameState, viewport: HTMLElement, 
   }
 
   function paint() {
-    scene.draw(clock.elapsedMs);
     game.update();
+    scene.draw(clock.elapsedMs);
   }
 
   function frame(timestampMs: number): void {
@@ -186,15 +187,21 @@ function seedFromEnvironment(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]!;
 }
 
-try {
-  const state = createGame(seedFromEnvironment());
-  const stop = startScene(createBoardScene(canvas, state.players), state, viewport, canvas);
-  if (import.meta.hot) import.meta.hot.dispose(stop);
-} catch (error) {
-  console.error(error);
-  canvas.hidden = true;
-  const message = required<HTMLElement>('.scene-error');
-  message.textContent = 'No se pudo iniciar la escena 3D. Comprueba que tu navegador admite WebGL 2.';
-  message.hidden = false;
-  required<HTMLElement>('.scene-status').textContent = 'WebGL no disponible';
+async function initialize() {
+  try {
+    await initRapier();
+    const state = createGame(seedFromEnvironment());
+    const stop = startScene(createBoardScene(canvas, state.players), state, viewport, canvas);
+    if (import.meta.hot) import.meta.hot.dispose(stop);
+  } catch (error) {
+    console.error(error);
+    canvas.hidden = true;
+    required<HTMLElement>('.match-menu').hidden = true;
+    const message = required<HTMLElement>('.scene-error');
+    message.textContent = 'No se pudo iniciar la escena 3D. Comprueba que tu navegador admite WebGL 2.';
+    message.hidden = false;
+    required<HTMLElement>('.scene-status').textContent = 'Escena no disponible';
+  }
 }
+
+void initialize();

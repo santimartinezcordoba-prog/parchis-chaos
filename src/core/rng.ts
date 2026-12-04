@@ -1,6 +1,4 @@
 const UINT32_RANGE = 0x1_0000_0000;
-const DIE_SIZE = 6;
-const DIE_LIMIT = UINT32_RANGE - (UINT32_RANGE % DIE_SIZE);
 
 export function nextUint32(state: number) {
   // Mulberry32. The additive state can be restored using a single unsigned integer.
@@ -10,9 +8,15 @@ export function nextUint32(state: number) {
   return { value: (mixed ^ (mixed >>> 14)) >>> 0, state: next };
 }
 
-export function rollDie(state: number) {
+export function drawUniform(state: number, size: 2 | 6) {
+  const limit = UINT32_RANGE - (UINT32_RANGE % size);
   let draw = nextUint32(state);
-  // Reject the incomplete final interval so each of the six faces has the same number of inputs.
-  while (draw.value >= DIE_LIMIT) draw = nextUint32(draw.state);
-  return { value: (draw.value % DIE_SIZE) + 1, state: draw.state };
+  // Reject the incomplete final interval so each outcome has the same number of inputs.
+  while (draw.value >= limit) draw = nextUint32(draw.state);
+  return { value: draw.value % size, state: draw.state };
+}
+
+export function rollDie(state: number) {
+  const draw = drawUniform(state, 6);
+  return { ...draw, value: draw.value + 1 };
 }

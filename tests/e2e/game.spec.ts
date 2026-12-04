@@ -8,6 +8,22 @@ async function sceneSnapshot(page: Page) {
   return page.evaluate(() => window.chaos!.snapshot());
 }
 
+async function advance(page: Page, ms: number) {
+  return page.evaluate((amount) => window.chaos!.adelantar(amount), ms);
+}
+
+async function advanceToNext(page: Page) {
+  const snapshot = await sceneSnapshot(page);
+  return advance(page, Math.max(0, snapshot.nextEventAt! - snapshot.elapsedMs) + 1);
+}
+
+async function start(page: Page, seed: number) {
+  await page.goto(`/?seed=${seed}`);
+  await expect(page.getByText('WebGL activo')).toBeVisible();
+  await advance(page, 0);
+  await page.getByRole('button', { name: 'Jugar contra IA' }).click();
+}
+
 async function project(page: Page, point: { x: number; y: number; z: number }) {
   const snapshot = await sceneSnapshot(page);
   const canvas = (await page.getByRole('img', { name: canvasName }).boundingBox())!;
@@ -23,76 +39,151 @@ async function project(page: Page, point: { x: number; y: number; z: number }) {
 }
 
 async function pawnAt(page: Page, id: PieceId) {
-  const { position } = (await sceneSnapshot(page)).pieces.find((piece) => piece.id === id)!;
-  return position;
+  return (await sceneSnapshot(page)).pieces.find((piece) => piece.id === id)!.position;
 }
 
-test('tira con el teclado, saca una ficha por raycast y verifica un avance nodo por nodo', async ({ page }) => {
-  await page.goto('/?seed=3');
-  await expect(page.getByText('WebGL activo')).toBeVisible();
-  expect((await sceneSnapshot(page)).pieces).toHaveLength(16);
+test('arranca con cuenta atrás, usa Rapier y comprueba la salida y el avance por nodos', async ({ page }) => {
+  await start(page, 3);
+  const counting = page.getByRole('region', { name: 'Cuenta atrás' });
+  await expect(counting).toContainText('3');
+  await advance(page, 1000);
+  await expect(counting).toContainText('2');
+  await advance(page, 1000);
+  await expect(counting).toContainText('1');
+  await advance(page, 1000);
+  await expect(counting).toBeHidden();
+  expect((await sceneSnapshot(page)).game.players.map(({ kind }) => kind)).toEqual(['human', 'bot', 'bot', 'bot']);
+
   await page.getByRole('button', { name: 'Cenital' }).click();
   await page.getByRole('heading', { name: 'Parchís Chaos', exact: true }).click();
   await page.keyboard.press('Space');
-  await expect(page.getByRole('status').filter({ hasText: 'Elige una ficha iluminada' })).toBeVisible();
-  const rolled = await sceneSnapshot(page);
-  expect(rolled.game).toMatchObject({ phase: 'SELECT_MOVE', dice: 5 });
-  expect(rolled.dieFace).toBe(5);
+  const inFlight = await advance(page, 220);
+  expect(inFlight.game).toMatchObject({ phase: 'SELECT_MOVE', dice: 5 });
+  expect(inFlight.physicsSteps).toBeGreaterThan(0);
+  expect(inFlight.dicePosition.y).toBeGreaterThan(1);
+  expect(inFlight.diceInMotion).toBe(true);
+  await advanceToNext(page);
+  await expect(page.locator('.die-face')).toHaveText('5');
 
   const home = await pawnAt(page, 'red:0');
   const pawn = await project(page, { ...home, y: home.y + 0.72 });
   await page.mouse.click(pawn.x, pawn.y);
   await expect(page.getByRole('button', { name: 'Ficha 1, Casa' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Mover ficha' })).toBeEnabled();
 
-  await page.evaluate(() => window.chaos!.adelantar(0));
   const destination = await project(page, { x: -8.5, y: 0.29, z: -8.5 });
   await page.mouse.click(destination.x, destination.y);
   expect((await sceneSnapshot(page)).game.players[0]!.pieces[0]!.progress).toBe(0);
   expect(await pawnAt(page, 'red:0')).toEqual(home);
-  await expect(page.getByRole('button', { name: /tirar dado/i })).toBeDisabled();
-
-  await page.evaluate(() => window.chaos!.adelantar(250));
-  const start = await pawnAt(page, 'red:0');
-  expect(start.x).toBeCloseTo(-8.5);
-  expect(start.z).toBeCloseTo(-8.5);
+  await advance(page, 250);
+  expect(await pawnAt(page, 'red:0')).toMatchObject({ x: -8.5, z: -8.5 });
   await expect(page.locator('.turn-color')).toHaveText('Amarillo');
 
-  const roll = page.getByRole('button', { name: /tirar dado/i });
-  for (let turn = 0; turn < 4; turn += 1) await roll.click();
-  await expect(page.getByRole('button', { name: 'Ficha 1, Casilla 0' })).toBeEnabled();
+  await advance(page, 5000);
+  await expect(page.locator('.turn-color')).toHaveText('Rojo');
+  await page.getByRole('button', { name: /tirar dado/i }).click();
+  await advanceToNext(page);
   await page.getByRole('button', { name: 'Ficha 1, Casilla 0' }).click();
   await page.getByRole('button', { name: 'Mover ficha' }).click();
   expect((await sceneSnapshot(page)).game.players[0]!.pieces[0]!.progress).toBe(5);
 
-  await page.evaluate(() => window.chaos!.adelantar(165));
-  const firstStep = await pawnAt(page, 'red:0');
-  expect(firstStep.x).toBeCloseTo(-7.5);
-  expect(firstStep.z).toBeCloseTo(-8.5);
-  await page.evaluate(() => window.chaos!.adelantar(660));
-  const lastStep = await pawnAt(page, 'red:0');
-  expect(lastStep.x).toBeCloseTo(-3.5);
-  expect(lastStep.z).toBeCloseTo(-8.5);
+  await advance(page, 165);
+  expect((await pawnAt(page, 'red:0')).x).toBeCloseTo(-7.5);
+  await advance(page, 661);
+  expect(await pawnAt(page, 'red:0')).toMatchObject({ x: -3.5, z: -8.5 });
   expect((await sceneSnapshot(page)).moving).toBeNull();
 });
 
-test('pasa al color siguiente al tirar sin movimientos posibles', async ({ page }) => {
-  await page.goto('/?seed=1');
-  await expect(page.getByText('WebGL activo')).toBeVisible();
-  await page.getByRole('button', { name: /tirar dado/i }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Rojo sacó un 2 y pasa turno.' })).toBeVisible();
+test('pasa al color siguiente con una tirada vacía y resuelve el plazo de 30 segundos', async ({ page }) => {
+  await start(page, 1);
+  await advance(page, 3000);
+  await expect(page.locator('.turn-timer')).toHaveText('30 s');
+  await advance(page, 29_000);
+  await expect(page.locator('.turn-timer')).toHaveText('1 s');
+  await advance(page, 1000);
+  await expect(page.getByText('El dado está rodando.')).toBeVisible();
+  await advanceToNext(page);
+  await expect(page.getByRole('status').filter({ hasText: 'Rojo saca 2 y pasa turno.' })).toBeVisible();
   await expect(page.locator('.turn-color')).toHaveText('Amarillo');
   expect((await sceneSnapshot(page)).game).toMatchObject({ currentSeat: 1, phase: 'PRE_ROLL', revision: 1 });
+});
+
+test('completa una partida local real, muestra estadísticas y permite volver al menú', async ({ page }) => {
+  test.setTimeout(60_000);
+  await start(page, 3);
+  await advance(page, 3000);
+  await page.getByRole('button', { name: /tirar dado/i }).click();
+  await advanceToNext(page);
+  await page.getByRole('button', { name: 'Ficha 1, Casa' }).click();
+  await page.getByRole('button', { name: 'Mover ficha' }).click();
+  const ended = await advance(page, 240_000_000);
+  expect(ended.mode).toBe('results');
+  expect(ended.game.winner).not.toBeNull();
+  expect(ended.game.stats.captures).toBeGreaterThan(0);
+  expect(ended.game.stats.itemsUsed).toBeGreaterThan(0);
+  expect(ended.game.players.find(({ color }) => color === ended.game.winner)!.pieces.every(({ progress }) => progress === 'FINISH'))
+    .toBe(true);
+  await expect(page.getByRole('heading', { name: /^Gana / })).toBeVisible();
+  await expect(page.locator('.result-captures')).toHaveText(String(ended.game.stats.captures));
+  await page.getByRole('button', { name: 'Volver al menú' }).click();
+  await expect(page.getByRole('button', { name: 'Jugar contra IA' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Jugar contra IA' }).click();
+  await advance(page, 3000);
+  expect((await sceneSnapshot(page)).game).toMatchObject({ phase: 'PRE_ROLL', winner: null, revision: 0 });
+});
+
+test('usa la bomba portátil y el escudo desde el inventario del jugador', async ({ page }) => {
+  test.setTimeout(60_000);
+
+  async function prepare(seed: number, inputs: readonly ('ROLL' | PieceId)[]) {
+    await start(page, seed);
+    await advance(page, 3000);
+    await page.evaluate((sequence) => {
+      const chaos = window.chaos!;
+      function waitForRed() {
+        for (let steps = 0; steps < 80; steps += 1) {
+          const snap = chaos.snapshot();
+          if (snap.game.currentSeat === 0 && !snap.diceInMotion && !snap.moving) return;
+          if (snap.nextEventAt === null) break;
+          chaos.adelantar(Math.max(0, snap.nextEventAt - snap.elapsedMs) + 1);
+        }
+        throw new Error('No volvió el turno rojo.');
+      }
+      for (const input of sequence) {
+        waitForRed();
+        const accepted = chaos.dispatch(input === 'ROLL' ? { type: 'ROLL', actor: 0 }
+          : { type: 'MOVE', actor: 0, pieceId: input });
+        if (!accepted) throw new Error(`Acción esperada rechazada: ${input}`);
+      }
+      waitForRed();
+    }, inputs);
+  }
+
+  await prepare(3, ['ROLL', 'red:0', 'ROLL', 'red:1', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  await expect(page.locator('.inventory-value')).toHaveText('Bomba portátil');
+  await page.getByRole('button', { name: 'Usar', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Casilla para la mina' }).selectOption('1');
+  await page.getByRole('button', { name: 'Colocar mina' }).click();
+  expect((await sceneSnapshot(page)).game.mines).toContainEqual({ owner: 'red', tileIndex: 1 });
+  await expect(page.locator('.inventory-value')).toHaveText('Vacío');
+
+  await prepare(12, ['ROLL', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  await expect(page.locator('.inventory-value')).toHaveText('Escudo');
+  await page.getByRole('button', { name: 'Usar', exact: true }).click();
+  await page.getByRole('button', { name: 'Ficha 1, Casilla 11' }).click();
+  await page.getByRole('button', { name: 'Proteger ficha' }).click();
+  expect((await sceneSnapshot(page)).game.players[0]!.pieces[0]!.shieldExpiry).not.toBeNull();
+  await expect(page.getByRole('button', { name: 'Ficha 1, Casilla 11, Escudo' })).toBeVisible();
 });
 
 test.describe('controles táctiles', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test('selecciona la ficha 3D con un toque y confirma con el HUD', async ({ page }) => {
-    await page.goto('/?seed=3');
-    await expect(page.getByText('WebGL activo')).toBeVisible();
+    await start(page, 3);
+    await advance(page, 3000);
     await page.getByRole('button', { name: 'Cenital' }).tap();
     await page.getByRole('button', { name: /tirar dado/i }).tap();
+    await advanceToNext(page);
     const canvas = page.getByRole('img', { name: canvasName });
     await canvas.scrollIntoViewIfNeeded();
     const world = await pawnAt(page, 'red:0');
@@ -100,6 +191,7 @@ test.describe('controles táctiles', () => {
     await page.touchscreen.tap(pawn.x, pawn.y);
     await expect(page.getByRole('button', { name: 'Ficha 1, Casa' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Mover ficha' }).tap();
+    await advanceToNext(page);
     await expect(page.locator('.turn-color')).toHaveText('Amarillo');
     expect((await sceneSnapshot(page)).game.players[0]!.pieces[0]!.progress).toBe(0);
   });

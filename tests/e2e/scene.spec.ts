@@ -32,6 +32,9 @@ test('renderiza en 3D y actualiza los contadores de F3', async ({ page }) => {
 test('orbita, amplía y vuelve a encuadrar el tablero desde el teclado', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('WebGL activo')).toBeVisible();
+  await page.evaluate(() => window.chaos!.adelantar(0));
+  await page.getByRole('button', { name: 'Jugar contra IA' }).click();
+  await page.evaluate(() => window.chaos!.adelantar(3000));
   const canvas = page.getByRole('img', { name: /tablero 3d de 68/i });
   const initial = await page.evaluate(() => window.chaos!.snapshot().camera);
   const referenceImage = await canvas.screenshot({ scale: 'css' });

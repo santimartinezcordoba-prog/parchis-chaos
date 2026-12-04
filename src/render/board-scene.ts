@@ -2,8 +2,12 @@ import {
   AmbientLight,
   Box3,
   DirectionalLight,
+  CylinderGeometry,
+  Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
   PCFShadowMap,
   Raycaster,
   RingGeometry,
@@ -11,13 +15,13 @@ import {
   Vector2,
   WebGLRenderer,
 } from 'three';
-import { COMMON_TILES, FINISH, type BoardPosition } from '../core/board';
-import type { MoveChoice, PieceId, Player } from '../core/types';
+import { COMMON_TILES, FINISH, tileAt, type BoardPosition } from '../core/board';
+import type { GameState, Mine, PieceId, Player } from '../core/types';
 import { createBoardCamera } from './board-camera';
 import { GOAL_HEIGHT, TILE_HEIGHT } from './board-layout';
 import { createBoardMesh, disposeBoard } from './board-mesh';
-import { worldPoint } from './board-print';
-import { createDiceMesh } from './dice-mesh';
+import { makeEmblem, worldPoint } from './board-print';
+import { createDicePhysics } from './dice-physics';
 import { createPieceMeshes } from './piece-mesh';
 
 export type BoardHit =
@@ -36,7 +40,7 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
   const scene = new Scene();
   const mesh = createBoardMesh();
   const pawns = createPieceMeshes(players);
-  const dice = createDiceMesh();
+  const dice = createDicePhysics();
   const bounds = new Box3().setFromObject(mesh.board).expandByObject(pawns.group);
   const cameraRig = createBoardCamera(canvas, bounds);
   const raycaster = new Raycaster();
@@ -45,12 +49,38 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
   const markerGeometry = new RingGeometry(0.52, 0.65, 4, 1, Math.PI / 4);
   const readyMarker = new MeshBasicMaterial({ color: '#b0f4e0', transparent: true, opacity: 0.8 });
   const selectedMarker = new MeshBasicMaterial({ color: '#ffdc63' });
-  const markers = Array.from({ length: 4 }, () => {
+  const markers = Array.from({ length: 24 }, () => {
     const marker = new Mesh(markerGeometry, readyMarker);
     marker.rotation.x = -Math.PI / 2;
     marker.visible = false;
     return marker;
   });
+  const mineGeometry = new CylinderGeometry(0.27, 0.3, 0.13, 8);
+  const mineBadge = new PlaneGeometry(0.34, 0.34);
+  const minePaint = new MeshStandardMaterial({ color: '#592b43', roughness: 0.65 });
+  const mineSign = new MeshStandardMaterial({ map: makeEmblem('bomb', '#592b43', '#ffbc8f') });
+  const mineMarkers = players.map(() => {
+    const group = new Group();
+    const base = new Mesh(mineGeometry, minePaint);
+    const sign = new Mesh(mineBadge, mineSign);
+    sign.rotation.x = -Math.PI / 2;
+    sign.position.y = 0.066;
+    group.add(base, sign);
+    group.visible = false;
+    return group;
+  });
+
+  function showMines(mines: readonly Mine[]) {
+    mineMarkers.forEach((marker, index) => {
+      const mine = mines[index];
+      marker.visible = mine !== undefined;
+      if (mine) {
+        const { x, z } = worldPoint(tileAt(mine.tileIndex));
+        marker.position.set(x, TILE_HEIGHT + 0.065, z);
+      }
+    });
+  }
+
   const { pickSurfaces } = mesh;
   const pickables = [...pawns.bodies, ...Object.values(pickSurfaces), dice.mesh];
 
@@ -67,7 +97,7 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
   sun.shadow.camera.far = 58;
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 3;
-  scene.add(ambient, sun, mesh.board, pawns.group, dice.mesh, ...markers);
+  scene.add(ambient, sun, mesh.board, pawns.group, dice.tray, ...markers, ...mineMarkers);
 
   return {
     resize(width: number, height: number, pixelRatio: number): void {
@@ -77,18 +107,29 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
       renderer.setSize(width, height, false);
     },
     draw(atMs: number): void {
-      if (pawns.update(atMs)) renderer.shadowMap.needsUpdate = true;
+      const moving = pawns.update(atMs);
+      if (dice.update(atMs) || moving) renderer.shadowMap.needsUpdate = true;
       cameraRig.update();
       renderer.render(scene, cameraRig.camera);
     },
     setTopDown: cameraRig.setTopDown,
     recenter: cameraRig.recenter,
-    showRoll(value: number) {
-      dice.show(value);
+    startRoll: dice.start,
+    animateMoves: pawns.animate,
+    settle(state: GameState, atMs: number) {
+      dice.update(atMs);
+      dice.settle();
+      pawns.settle(state.players);
+      showMines(state.mines);
       renderer.shadowMap.needsUpdate = true;
     },
-    animateMove: pawns.animate,
-    showChoices(choices: readonly MoveChoice[], selected: PieceId | null, destinations: ReadonlyMap<BoardPosition, boolean>) {
+    reset(state: GameState) {
+      dice.reset();
+      pawns.settle(state.players);
+      showMines(state.mines);
+      renderer.shadowMap.needsUpdate = true;
+    },
+    showChoices(choices: readonly PieceId[], selected: PieceId | null, destinations: ReadonlyMap<BoardPosition, boolean>) {
       pawns.showChoices(choices, selected);
       markers.forEach((marker) => { marker.visible = false; });
       let index = 0;
@@ -131,20 +172,26 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
       return {
         calls,
         triangles,
-        objects: mesh.objects + pawns.visibleObjects() + 1 + markers.filter((marker) => marker.visible).length,
+        objects: mesh.objects + pawns.visibleObjects() + dice.tray.children.length
+          + markers.filter(({ visible }) => visible).length + mineMarkers.filter(({ visible }) => visible).length * 2,
         board: { common: mesh.commonCount, corridors: mesh.corridorCount, homes: mesh.homeCount },
         camera: cameraRig.snapshot(),
         viewport: { width: canvas.width, height: canvas.height },
       };
     },
     inspection() {
-      return { ...pawns.snapshot(), dieFace: dice.face };
+      return { ...pawns.snapshot(), ...dice.snapshot() };
     },
     dispose(): void {
       cameraRig.dispose();
       disposeBoard(mesh.board);
       pawns.dispose();
       dice.dispose();
+      mineGeometry.dispose();
+      mineBadge.dispose();
+      minePaint.dispose();
+      mineSign.map?.dispose();
+      mineSign.dispose();
       markerGeometry.dispose();
       readyMarker.dispose();
       selectedMarker.dispose();

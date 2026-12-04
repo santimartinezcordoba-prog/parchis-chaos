@@ -1,0 +1,17 @@
+{
+  "seed": 42,
+  "games": 1000,
+  "completed": 1000,
+  "timeouts": 0,
+  "invariantViolations": 0,
+  "roundLimit": 1000,
+  "wins": {
+    "red": 267,
+    "yellow": 252,
+    "green": 261,
+    "blue": 220
+  },
+  "minRounds": 83,
+  "medianRounds": 206,
+  "maxRounds": 431
+}

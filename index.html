@@ -4,20 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#13121d" />
-    <title>Parchís Chaos · Fichas y turnos</title>
+    <title>Parchís Chaos · Partida local</title>
   </head>
   <body>
     <main class="shell">
       <header class="masthead">
         <p class="project-label"><span class="project-mark" aria-hidden="true"></span> Parchís Chaos</p>
-        <p class="session-label">Sesión <strong>03</strong> de 08</p>
+        <p class="session-label">Sesión <strong>04</strong> de 08</p>
       </header>
 
       <section class="intro" aria-labelledby="title">
         <h1 id="title">Parchís <em>Chaos</em></h1>
         <div class="intro-detail">
-          <h2>Fichas y turnos</h2>
-          <p>Control local de los cuatro colores.</p>
+          <h2>Partida local</h2>
+          <p>Un jugador contra tres bots.</p>
         </div>
       </section>
 
@@ -51,6 +51,34 @@
                 <dt>Revisión</dt><dd data-metric="revision">—</dd>
               </dl>
             </aside>
+
+            <section class="match-overlay match-menu" aria-labelledby="match-title">
+              <div class="match-card">
+                <h2 id="match-title">Juega contra la IA</h2>
+                <p>Lleva las cuatro fichas rojas a la meta antes que los tres bots.</p>
+                <button class="start-match" type="button" disabled>Jugar contra IA</button>
+              </div>
+            </section>
+
+            <section class="match-overlay match-countdown" aria-label="Cuenta atrás" hidden>
+              <div class="match-card" role="status" aria-live="polite">
+                <p>La partida empieza en</p>
+                <strong class="countdown-value">3</strong>
+              </div>
+            </section>
+
+            <section class="match-overlay match-results" aria-labelledby="result-title" hidden>
+              <div class="match-card">
+                <h2 id="result-title" class="winner-name"></h2>
+                <dl>
+                  <dt>Rondas</dt><dd class="result-rounds"></dd>
+                  <dt>Capturas</dt><dd class="result-captures"></dd>
+                  <dt>Objetos usados</dt><dd class="result-items"></dd>
+                  <dt>Duración</dt><dd class="result-time"></dd>
+                </dl>
+                <button class="return-menu" type="button">Volver al menú</button>
+              </div>
+            </section>
           </div>
 
           <aside class="game-panel" aria-label="Controles de turno">
@@ -60,7 +88,10 @@
                   <h3 id="turn-heading">Turno</h3>
                   <p class="turn-color"></p>
                 </div>
-                <p class="round-label">Ronda <span class="round-value">1</span></p>
+                <div class="turn-badges">
+                  <p class="round-label">Ronda <span class="round-value">1</span></p>
+                  <p class="round-label turn-kind"></p>
+                </div>
               </div>
 
               <div class="dice-row">
@@ -72,7 +103,19 @@
                   <span>Tirar dado</span><kbd>Espacio</kbd>
                 </button>
               </div>
-              <p class="turn-message" role="status"></p>
+              <div class="turn-note">
+                <p class="turn-message" role="status"></p>
+                <p class="turn-timer" aria-label="Tiempo de decisión">—</p>
+              </div>
+            </section>
+
+            <section aria-labelledby="inventory-heading" class="inventory-row">
+              <div>
+                <h3 id="inventory-heading">Inventario</h3>
+                <p class="inventory-value">Vacío</p>
+              </div>
+              <button type="button" class="item-toggle" aria-pressed="false" disabled>Usar</button>
+              <select class="mine-targets" aria-label="Casilla para la mina" disabled hidden></select>
             </section>
 
             <section aria-labelledby="piece-heading">

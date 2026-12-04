@@ -5,8 +5,9 @@ import { createServer } from 'vite';
 
 const args = process.argv.slice(2);
 const topDown = args.includes('--cenital');
-const file = topDown ? 'sesion-03-cenital.png' : 'sesion-03.png';
-const destination = resolve(args.find((arg) => arg !== '--cenital') ?? `docs/evidencias/${file}`);
+const final = args.includes('--final');
+const file = final ? 'sesion-04-final.png' : topDown ? 'sesion-04-cenital.png' : 'sesion-04.png';
+const destination = resolve(args.find((arg) => !arg.startsWith('--')) ?? `docs/evidencias/${file}`);
 const server = await createServer({
   server: { host: '127.0.0.1', port: 0 },
 });
@@ -24,14 +25,22 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   await page.goto(`http://127.0.0.1:${address.port}/?seed=3`);
   await page.getByText('WebGL activo').waitFor();
+  await page.evaluate(() => window.chaos.adelantar(0));
+  await page.getByRole('button', { name: 'Jugar contra IA' }).click();
+  await page.evaluate(() => window.chaos.adelantar(3000));
   if (topDown) {
     await page.getByRole('button', { name: 'Cenital' }).click();
-    await page.waitForFunction(() => window.chaos?.snapshot().camera.view === 'top');
-  } else {
+  } else if (!final) {
     await page.keyboard.press('F3');
   }
   await page.getByRole('button', { name: /tirar dado/i }).click();
+  await page.evaluate(() => window.chaos.adelantar(1050));
   await page.getByRole('button', { name: 'Ficha 1, Casa' }).click();
+  if (final) {
+    await page.getByRole('button', { name: 'Mover ficha' }).click();
+    await page.evaluate(() => window.chaos.adelantar(240_000_000));
+    await page.getByRole('heading', { name: /^Gana / }).waitFor();
+  }
   await page.waitForFunction(() => window.chaos?.snapshot().fps > 0);
 
   const evidence = await page.evaluate(() => {
@@ -50,6 +59,7 @@ try {
     destination, browser: browser.version(), ...metrics,
     pieceCount: pieces.length, selected, dieFace,
     revision: game.revision, phase: game.phase, seed: game.seed,
+    winner: game.winner, rounds: game.round, stats: game.stats,
   }, null, 2));
 } finally {
   try {

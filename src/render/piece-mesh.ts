@@ -10,12 +10,13 @@ import {
   Vector3,
 } from 'three';
 import { BOARD_COLORS, FINISH_PROGRESS, positionForProgress, type BoardPosition } from '../core/board';
-import type { MoveChoice, Piece, PieceId, PieceMoved, Player, Progress } from '../core/types';
+import type { Piece, PieceCaptured, PieceId, PieceMoved, Player, Progress } from '../core/types';
 import { GOAL_HEIGHT, HOME_FLOOR, HOME_SLOTS, TILE_HEIGHT, homeLayout } from './board-layout';
 import { makeEmblem, worldPoint } from './board-print';
 import { COLOR_THEME } from './board-theme';
 
 const STEP_MS = 165;
+const CAPTURE_MS = 380;
 const UP = new Vector3(0, 1, 0);
 
 export function pointForProgress(piece: Piece, progress: Progress): BoardPosition | undefined {
@@ -46,6 +47,46 @@ function poseFor(piece: Piece, progress: Progress) {
 }
 
 type Pose = ReturnType<typeof poseFor>;
+type PawnMotion = {
+  pawn: Group; route: readonly Pose[]; start: number; end: number;
+  stepMs: number; lift: number; pieceId: PieceId;
+};
+
+function layoutPlayers(players: readonly Player[]) {
+  const positions = new Map<PieceId, Pose>();
+  const safeGroups = new Map<BoardPosition, Piece[]>();
+  for (const { pieces } of players) {
+    for (const piece of pieces) {
+      const point = pointForProgress(piece, piece.progress);
+      if (point?.zone === 'common' && point.kind === 'safe') {
+        const occupants = safeGroups.get(point) ?? [];
+        occupants.push(piece);
+        safeGroups.set(point, occupants);
+      } else {
+        positions.set(piece.id, poseFor(piece, piece.progress));
+      }
+    }
+  }
+
+  for (const occupants of safeGroups.values()) {
+    const columns = Math.ceil(Math.sqrt(occupants.length));
+    const rows = Math.ceil(occupants.length / columns);
+    const spacing = 0.9 / columns;
+    occupants.forEach((piece, index) => {
+      const pose = poseFor(piece, piece.progress);
+      pose.position.x += (index % columns - (columns - 1) / 2) * spacing;
+      pose.position.z += (Math.floor(index / columns) - (rows - 1) / 2) * spacing;
+      pose.scale = columns === 1 ? 1 : spacing / 0.66;
+      positions.set(piece.id, pose);
+    });
+  }
+  return positions;
+}
+
+function applyPose(pawn: Group, pose: Pose) {
+  pawn.position.copy(pose.position);
+  pawn.scale.setScalar(pose.scale);
+}
 
 export function createPieceMeshes(players: readonly Player[]) {
   const group = new Group();
@@ -59,6 +100,8 @@ export function createPieceMeshes(players: readonly Player[]) {
   const outlineGeometry = new RingGeometry(0.32, 0.38, 20);
   const readyMaterial = new MeshBasicMaterial({ color: '#b0f4e0' });
   const selectedMaterial = new MeshBasicMaterial({ color: '#ffdc63' });
+  const shieldMaterial = new MeshBasicMaterial({ color: '#83e7ff', transparent: true, opacity: 0.9 });
+  const trapMaterial = new MeshBasicMaterial({ color: '#ff9b72' });
 
   const colors = BOARD_COLORS.map((color) => {
     const theme = COLOR_THEME[color];
@@ -68,7 +111,7 @@ export function createPieceMeshes(players: readonly Player[]) {
     };
   });
 
-  const byId = new Map<PieceId, { piece: Piece; pawn: Group; outline: Mesh }>();
+  const byId = new Map<PieceId, { piece: Piece; pawn: Group; outline: Mesh; shield: Mesh; trap: Mesh }>();
   const byBody = new Map<Mesh, PieceId>();
   for (const { pieces } of players) {
     for (const piece of pieces) {
@@ -87,57 +130,100 @@ export function createPieceMeshes(players: readonly Player[]) {
       outline.position.y = 0.012;
       outline.visible = false;
 
-      const pose = poseFor(piece, piece.progress);
-      pawn.position.copy(pose.position);
-      pawn.scale.setScalar(pose.scale);
-      pawn.add(body, emblem, outline);
+      const shield = new Mesh(outlineGeometry, shieldMaterial);
+      shield.rotation.x = -Math.PI / 2;
+      shield.position.y = 0.43;
+      shield.visible = false;
+      const trap = new Mesh(outlineGeometry, trapMaterial);
+      trap.rotation.x = -Math.PI / 2;
+      trap.position.y = 0.16;
+      trap.visible = false;
+
+      applyPose(pawn, poseFor(piece, piece.progress));
+      pawn.add(body, emblem, outline, shield, trap);
       group.add(pawn);
-      byId.set(piece.id, { piece, pawn, outline });
+      byId.set(piece.id, { piece, pawn, outline, shield, trap });
     }
   }
 
-  let motion: { pawn: Group; route: readonly Pose[]; start: number; drawnAt: number; pieceId: PieceId } | undefined;
+  let motions: PawnMotion[] = [];
+  let drawnAt = -1;
+
+  function settle(players: readonly Player[]) {
+    motions = [];
+    const positions = layoutPlayers(players);
+    for (const { pieces } of players) {
+      for (const piece of pieces) {
+        const item = byId.get(piece.id)!;
+        applyPose(item.pawn, positions.get(piece.id)!);
+        item.shield.visible = piece.shieldExpiry !== null;
+        item.trap.visible = piece.trapExpiry !== null;
+      }
+    }
+  }
 
   return {
     group,
     bodies: [...byBody.keys()],
+    settle,
     visibleObjects() {
-      return byId.size * 2 + Array.from(byId.values()).filter(({ outline }) => outline.visible).length;
+      let count = byId.size * 2;
+      for (const { outline, shield, trap } of byId.values()) {
+        count += Number(outline.visible) + Number(shield.visible) + Number(trap.visible);
+      }
+      return count;
     },
     pieceIdFor(body: Mesh) {
       return byBody.get(body);
     },
-    showChoices(choices: readonly MoveChoice[], selected: PieceId | null) {
-      const active = new Set(choices.map(({ pieceId }) => pieceId));
+    showChoices(choices: readonly PieceId[], selected: PieceId | null) {
+      const active = new Set(choices);
       for (const [id, { outline }] of byId) {
         outline.visible = active.has(id);
         outline.material = id === selected ? selectedMaterial : readyMaterial;
       }
     },
-    animate(event: PieceMoved, atMs: number): number {
-      const item = byId.get(event.pieceId)!;
-      const route = [event.from, ...event.path].map((progress) => poseFor(item.piece, progress));
-      motion = { pawn: item.pawn, route, start: atMs, drawnAt: atMs, pieceId: event.pieceId };
-      return atMs + event.path.length * STEP_MS;
+    animate(events: readonly (PieceMoved | PieceCaptured)[], atMs: number): number {
+      const pendingPoses = new Map<PieceId, Pose>();
+      let start = atMs;
+      drawnAt = -1;
+      motions = events.map((event) => {
+        const { piece, pawn } = byId.get(event.pieceId)!;
+        const origin = pendingPoses.get(piece.id) ?? { position: pawn.position.clone(), scale: pawn.scale.x };
+        const steps: readonly Progress[] = event.type === 'PIECE_CAPTURED' ? ['HOME'] : event.path;
+        const path = steps.map((step) => poseFor(piece, step));
+        const stepMs = event.type === 'PIECE_CAPTURED' ? CAPTURE_MS : STEP_MS;
+        const lift = event.type === 'PIECE_CAPTURED' ? 1.3 : event.cause === 'portal' ? 0.72 : 0.24;
+        const end = start + path.length * stepMs;
+        const motion = { pawn, route: [origin, ...path], start, end, stepMs, lift, pieceId: event.pieceId };
+        start = end;
+        pendingPoses.set(piece.id, path.at(-1)!);
+        return motion;
+      });
+      return start;
     },
     update(atMs: number): boolean {
-      if (!motion || motion.drawnAt === atMs) return false;
-      motion.drawnAt = atMs;
-      const { pawn, route, start } = motion;
-      const time = Math.max(0, atMs - start) / STEP_MS;
-      const segment = Math.min(Math.floor(time), route.length - 2);
-      const fraction = Math.min(1, time - segment);
-      const from = route[segment]!;
-      const to = route[segment + 1]!;
-      pawn.position.lerpVectors(from.position, to.position, fraction);
-      pawn.position.y += Math.sin(Math.PI * fraction) * 0.24;
-      pawn.scale.setScalar(from.scale + (to.scale - from.scale) * fraction);
-      if (time >= route.length - 1) motion = undefined;
+      if (!motions.length || drawnAt === atMs) return false;
+      drawnAt = atMs;
+      while (motions[0] && atMs >= motions[0].end) {
+        const done = motions.shift()!;
+        applyPose(done.pawn, done.route.at(-1)!);
+      }
+      const motion = motions[0];
+      if (!motion) return true;
+      const time = Math.max(0, atMs - motion.start) / motion.stepMs;
+      const segment = Math.floor(time);
+      const fraction = time - segment;
+      const from = motion.route[segment]!;
+      const to = motion.route[segment + 1]!;
+      motion.pawn.position.lerpVectors(from.position, to.position, fraction);
+      motion.pawn.position.y += Math.sin(Math.PI * fraction) * motion.lift;
+      motion.pawn.scale.setScalar(from.scale + (to.scale - from.scale) * fraction);
       return true;
     },
     snapshot() {
       return {
-        moving: motion?.pieceId ?? null,
+        moving: motions[0]?.pieceId ?? null,
         pieces: Array.from(byId, ([id, { pawn }]) => ({
           id,
           position: { x: pawn.position.x, y: pawn.position.y, z: pawn.position.z },
@@ -150,6 +236,8 @@ export function createPieceMeshes(players: readonly Player[]) {
       emblemGeometry.dispose();
       readyMaterial.dispose();
       selectedMaterial.dispose();
+      shieldMaterial.dispose();
+      trapMaterial.dispose();
       for (const materials of colors) {
         materials.body.dispose();
         materials.emblem.map?.dispose();
