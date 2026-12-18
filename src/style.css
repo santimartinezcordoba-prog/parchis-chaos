@@ -901,3 +901,62 @@ kbd {
   gap: 0.5rem;
   margin-block: 0.65rem;
 }
+
+.match-menu, .match-room {
+  overflow-y: auto;
+  align-items: safe center;
+}
+
+.match-card .room-bots {
+  width: 100%;
+}
+
+.match-card .room-waiting-actions button {
+  margin-top: 0;
+}
+
+.match-card .room-bots button, .match-card .close-room-waiting, .match-card .open-ranking {
+  background: #49365f;
+  color: #fff3ff;
+}
+
+.room-waiting-members li {
+  padding: 3px 0;
+  color: #eee3fb;
+  font-size: 14px;
+}
+
+.ranking {
+  width: min(520px, 96%);
+  margin: auto;
+  color: #fff3ff;
+  padding: 20px;
+}
+
+.ranking::backdrop {
+  background: #100824c9;
+}
+
+.ranking table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-size: clamp(11px, 2.7vw, 14px);
+}
+
+.ranking th, .ranking td {
+  padding: 9px 3px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ranking th:first-child, .ranking td:first-child {
+  text-align: left;
+}
+
+.ranking tr[data-own], .online-role {
+  color: var(--accent);
+}
+
+.online-footer {
+  flex-wrap: wrap;
+}

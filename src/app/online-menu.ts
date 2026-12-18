@@ -25,6 +25,14 @@ export function attachOnlineMenu(
   const lobbyActions = required<HTMLElement>('.room-waiting-actions', viewer);
   const readyButton = required<HTMLButtonElement>('.room-ready', viewer);
   const startButton = required<HTMLButtonElement>('.room-start', viewer);
+  const botControls = required<HTMLElement>('.room-bots', viewer);
+  const addBot = required<HTMLButtonElement>('.add-bot', viewer);
+  const removeBot = required<HTMLButtonElement>('.remove-bot', viewer);
+  const roleLabel = required<HTMLElement>('.online-role', viewer);
+  const resultStatus = required<HTMLElement>('.result-network', viewer);
+  const ranking = required<HTMLDialogElement>('.ranking', viewer);
+  const rankingStatus = required<HTMLElement>('.ranking-status', ranking);
+  const table = required<HTMLTableElement>('table', ranking);
   const roomCode = required<HTMLElement>('.room-waiting-code', viewer);
   const footer = required<HTMLElement>('.online-footer', viewer);
   const status = required<HTMLElement>('.online-status', footer);
@@ -41,12 +49,16 @@ export function attachOnlineMenu(
   options.hidden = !service;
   setup.hidden = !!service;
   let controller: ReturnType<typeof createClientController> | undefined;
+  const sessionKey = 'parchis-chaos:room:' + url;
+  let botCount = 0;
   let generation = 0;
   let opening = false;
   const listeners = new AbortController();
   const config = { signal: listeners.signal };
 
   function close() {
+    sessionStorage.removeItem(sessionKey);
+    resultStatus.hidden = true;
     generation += 1;
     opening = false;
     controller?.close();
@@ -64,28 +76,40 @@ export function attachOnlineMenu(
     readyButton.setAttribute('aria-pressed', String(me?.ready ?? false));
     readyButton.textContent = me?.ready ? 'Ya no estoy listo' : 'Estoy listo';
     startButton.hidden = !host;
-    startButton.disabled = !connected || lobbyBusy || !lobbyPlayerCount(members);
-    const entries = members.map(({ uid, seat: playerSeat, ready }) => {
+    botCount = room?.bot_count ?? 0;
+    botControls.hidden = !host;
+    addBot.disabled = !connected || lobbyBusy || members.length + botCount >= (room?.capacity ?? 0);
+    removeBot.disabled = !connected || lobbyBusy || botCount === 0;
+    startButton.disabled = !connected || lobbyBusy || !lobbyPlayerCount(members, botCount);
+    const entries = members.map(({ uid, seat: playerSeat, ready, connected: present }) => {
       const entry = document.createElement('li');
       const role = uid === room?.host_uid ? ' · Anfitrión' : '';
       const own = playerSeat === seat ? ' (tú)' : '';
-      entry.textContent = `Jugador ${playerSeat + 1}${own}${role} · ${ready ? 'Listo' : 'No listo'}`;
+      entry.textContent = `Jugador ${playerSeat + 1}${own}${role} · ${!present ? 'Desconectado' : ready ? 'Listo' : 'No listo'}`;
       return entry;
     });
+    for (let index = 0; index < botCount; index++) {
+      const entry = document.createElement('li');
+      entry.textContent = 'Bot ' + (index + 1);
+      entries.push(entry);
+    }
     roster.replaceChildren(...entries);
     roomCode.textContent = room?.code ?? '';
     roomCode.hidden = !room;
-    const capacity = room ? `${members.length}/${room.capacity}` : '';
+    const capacity = room ? `${members.length + botCount}/${room.capacity}` : '';
     notice.textContent = error ?? (room
       ? `${capacity} plazas ocupadas. ${host ? 'Comparte el código. Podrás iniciar cuando todos estén listos.' : 'El anfitrión iniciará la partida.'}`
       : 'Conectando con Supabase…');
     footer.hidden = room?.snapshot == null;
     closeActive.hidden = room?.status === 'finished';
     status.textContent = room ? `Sala ${room.code} · ${error ?? (connected ? 'En directo' : 'Desconectada')}` : '';
+    roleLabel.textContent = host ? 'Anfitrión' : 'Jugador ' + ((seat ?? 0) + 1);
+    resultStatus.hidden = room?.status !== 'finished';
+    resultStatus.textContent = view.resultSaved ? 'Resultado guardado' : error ?? 'Guardando resultado…';
     game.receiveRoom(view);
   }
 
-  async function open(request: (roomService: RoomService) => Promise<string>) {
+  async function open(request: (roomService: RoomService, uid: string) => Promise<string>) {
     if (!service || opening || controller) return;
     if (!game.enterOnline({ send: (intent) => controller?.send(intent) ?? false, close })) return;
     opening = true;
@@ -98,8 +122,9 @@ export function attachOnlineMenu(
     try {
       const uid = await service.identity();
       if (version !== generation) return;
-      const roomId = await request(service);
+      const roomId = await request(service, uid);
       if (version !== generation) return;
+      sessionStorage.setItem(sessionKey, JSON.stringify({ uid, roomId }));
       controller = createClientController(service, uid, roomId, seed, show);
     } catch (error) {
       if (version === generation) notice.textContent = roomError(error);
@@ -107,6 +132,29 @@ export function attachOnlineMenu(
       if (version === generation) opening = false;
     }
   }
+
+  required<HTMLButtonElement>('.open-ranking', viewer).addEventListener('click', async () => {
+    if (!service) return;
+    table.hidden = true;
+    rankingStatus.textContent = 'Cargando clasificación…';
+    ranking.showModal();
+    try {
+      const rows = await service.ranking();
+      const body = table.tBodies[0]!;
+      body.replaceChildren();
+      for (const { alias, games, wins, finished, mine } of rows) {
+        const row = body.insertRow();
+        row.toggleAttribute('data-own', mine);
+        for (const value of [mine ? alias + ' (tú)' : alias, games, wins, finished]) {
+          row.insertCell().textContent = String(value);
+        }
+      }
+      rankingStatus.textContent = rows.length ? 'Por victorias y fichas en meta.' : 'Todavía no hay resultados.';
+      table.hidden = !rows.length;
+    } catch (reason) {
+      rankingStatus.textContent = roomError(reason);
+    }
+  }, config);
 
   create.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -121,6 +169,8 @@ export function attachOnlineMenu(
     if (/^[A-Z]{4}$/.test(roomCode)) void open((roomService) => roomService.join(roomCode));
   }, config);
   code.addEventListener('input', () => { code.value = code.value.toUpperCase(); }, config);
+  addBot.addEventListener('click', () => controller?.setBots(botCount + 1), config);
+  removeBot.addEventListener('click', () => controller?.setBots(botCount - 1), config);
   readyButton.addEventListener('click', () => controller?.toggleReady(), config);
   startButton.addEventListener('click', () => controller?.start(), config);
   closeWaiting.addEventListener('click', () => {
@@ -136,10 +186,31 @@ export function attachOnlineMenu(
       }
     })();
   }, config);
-  closeActive.addEventListener('click', game.leaveOnline, config);
+  closeActive.addEventListener('click', async () => {
+    closeActive.disabled = true;
+    try {
+      await controller?.depart();
+    } catch {
+      // If offline, the remaining peers elect a host when the 12-second lease ends.
+    } finally {
+      closeActive.disabled = false;
+      game.leaveOnline();
+    }
+  }, config);
+
+  const saved = service && sessionStorage.getItem(sessionKey);
+  if (saved) {
+    void open(async (api, uid) => {
+      const previous = JSON.parse(saved);
+      if (previous.uid !== uid) throw new Error('MEMBER_REQUIRED');
+      const { room } = await api.read(previous.roomId);
+      return room.id;
+    });
+  }
 
   return () => {
-    close();
+    generation += 1;
+    controller?.close();
     listeners.abort();
   };
 }

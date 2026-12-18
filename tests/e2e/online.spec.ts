@@ -157,19 +157,96 @@ test('sincroniza dos identidades anónimas y cuatro revisiones por Supabase Real
     expect(synced.game.revision).toBe(4);
 
     await guest.reload();
-    await guest.getByLabel('Código de sala').fill(code);
-    await guest.getByRole('button', { name: 'Unirse' }).click();
+    await expect(guest.locator('.online-footer')).toBeVisible({ timeout: 25_000 });
+    expect((await identity(guest)).uid).toBe(guestUser.uid);
     await expect(guest.locator('.online-status')).toHaveText(`Sala ${code} · En directo`, { timeout: 25_000 });
     expect((await snapshot(guest)).room?.seat).toBe(1);
     expect((await snapshot(guest)).game).toEqual(synced.game);
+    await expect(guest.locator('.die-face')).toHaveText('5');
+    await expect(guest.locator('.die-source')).toHaveText('Verde');
+    expect((await snapshot(guest)).pieces).toEqual(synced.pieces);
 
     const captures = process.env.CHAOS_NET_CAPTURE_DIR;
     if (captures) {
       await mkdir(captures, { recursive: true });
-      await host.screenshot({ path: join(captures, 'sesion-06-anfitrion.png'), fullPage: true });
-      await guest.screenshot({ path: join(captures, 'sesion-06-invitado.png'), fullPage: true });
+      await Promise.all([
+        host.screenshot({ path: join(captures, 'sesion-06-anfitrion.png'), fullPage: true }),
+        guest.screenshot({ path: join(captures, 'sesion-06-invitado.png'), fullPage: true }),
+      ]);
     }
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()]);
+  }
+});
+
+test('migra al perder el anfitrión, respeta el plazo y reanuda con un bot', async ({ browser, request }) => {
+  test.setTimeout(180_000);
+  const a = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+  const b = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+  try {
+    const [host, guest] = await Promise.all([a.newPage(), b.newPage()]);
+    await Promise.all([host.goto('/?seed=5'), guest.goto('/')]);
+    await host.locator('#room-capacity').selectOption('3');
+    await host.getByRole('button', { name: 'Crear sala' }).click();
+    await expect(host.locator('.room-waiting-status')).toContainText('1/3', { timeout: 25_000 });
+    const code = await host.locator('.room-waiting-code').innerText();
+    await guest.getByLabel('Código de sala').fill(code);
+    await guest.getByRole('button', { name: 'Unirse' }).click();
+    await expect(host.locator('.room-waiting-status')).toContainText('2/3', { timeout: 25_000 });
+    await expect(guest.getByRole('button', { name: 'Añadir bot' })).toBeHidden();
+    await host.getByRole('button', { name: 'Añadir bot' }).click();
+    await expect(guest.locator('.room-waiting-members')).toContainText('Bot 1', { timeout: 20_000 });
+    await host.getByRole('button', { name: 'Quitar bot' }).click();
+    await expect(guest.locator('.room-waiting-status')).toContainText('2/3', { timeout: 20_000 });
+    await host.getByRole('button', { name: 'Añadir bot' }).click();
+    await expect(guest.locator('.room-waiting-status')).toContainText('3/3', { timeout: 20_000 });
+    await host.getByRole('button', { name: 'Estoy listo' }).click();
+    await guest.getByRole('button', { name: 'Estoy listo' }).click();
+    const previous = await identity(host);
+    const credentials = await identity(guest);
+    const roomQuery = await request.get(`${url}/rest/v1/rooms?code=eq.${code}&select=id`, {
+      headers: headers(previous.token),
+    });
+    const [{ id }] = await roomQuery.json();
+    await host.getByRole('button', { name: 'Iniciar partida' }).click();
+    await expect(guest.locator('.online-footer')).toBeVisible({ timeout: 25_000 });
+    const initial = await snapshot(guest);
+    expect(initial.game.players.map(({ kind }) => kind)).toEqual(['human', 'human', 'bot']);
+    expect(initial.room).toMatchObject({ host: false, epoch: 0 });
+    await host.close();
+
+    await expect(guest.locator('.online-role')).toHaveText('Anfitrión', { timeout: 22_000 });
+    const migrated = await snapshot(guest);
+    expect(migrated.room).toMatchObject({ host: true, epoch: 1, seat: 1, deadline: initial.room!.deadline });
+    expect(migrated.game).toEqual(initial.game);
+    const denied = await rpc(request, previous.token, 'chaos_resolve_action', {
+      p_room_id: id, p_epoch: 0, p_base_revision: 0, p_action_id: null, p_snapshot: initial.game, p_events: [],
+    });
+    expect(await denied.json()).toMatchObject({ message: 'HOST_REQUIRED' });
+    await expect(guest.getByRole('button', { name: /tirar dado/i })).toBeEnabled({ timeout: 30_000 });
+    expect((await snapshot(guest)).game).toMatchObject({ revision: 1, currentSeat: 1 });
+    await guest.getByRole('button', { name: /tirar dado/i }).click();
+    await expect.poll(async () => (await snapshot(guest)).game.revision, { timeout: 20_000 }).toBe(3);
+    const history = await request.get(
+      `${url}/rest/v1/actions?room_id=eq.${id}&select=payload,actor_uid&order=base_revision`,
+      { headers: headers(credentials.token) },
+    );
+    const actions = await history.json();
+    expect(actions.map((entry: { payload: { type: string } }) => entry.payload.type)).toEqual(['TIMEOUT', 'ROLL', 'BOT']);
+    expect(actions[2].actor_uid).toBeNull();
+
+    const returning = await a.newPage();
+    await returning.goto('/');
+    await returning.getByLabel('Código de sala').fill(code);
+    await returning.getByRole('button', { name: 'Unirse' }).click();
+    await expect(returning.locator('.online-footer')).toBeVisible({ timeout: 25_000 });
+    expect((await snapshot(returning)).room).toMatchObject({ host: false, seat: 0, epoch: 1 });
+    await guest.getByRole('button', { name: 'Salir de la sala' }).click();
+    await expect(returning.locator('.online-role')).toHaveText('Anfitrión', { timeout: 10_000 });
+    expect((await snapshot(returning)).room?.epoch).toBe(2);
+    await guest.getByRole('button', { name: 'Ver clasificación' }).click();
+    await expect(guest.locator('.ranking-status')).toHaveText(/Por victorias|Todavía no hay resultados/, { timeout: 10_000 });
+  } finally {
+    await Promise.all([a.close(), b.close()]);
   }
 });

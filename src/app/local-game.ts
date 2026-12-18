@@ -44,12 +44,12 @@ export function createLocalGame(
 
   function canControl(): boolean {
     if (mode !== 'playing' || busy !== null || state.phase === 'FINISHED') return false;
-    return online ? Boolean(roomView?.connected && !roomView.pending && roomView.seat === state.currentSeat)
+    return online ? Boolean(roomView?.connected && roomView.room?.status === 'active' && !roomView.pending && roomView.seat === state.currentSeat)
       : currentPlayer(state).kind === 'human';
   }
 
   function availableItems(): readonly ItemAction[] {
-    return !online && canControl() ? legalActions(state).filter((action) => action.type === 'USE_ITEM') : [];
+    return canControl() ? legalActions(state).filter((action) => action.type === 'USE_ITEM') : [];
   }
 
   function clearSelection() {
@@ -200,6 +200,9 @@ export function createLocalGame(
     if (!online) return;
     roomView = view;
     const room = view.room;
+    if (room?.started_at && room.status === 'finished') {
+      durationMs = Date.parse(room.updated_at) - Date.parse(room.started_at);
+    }
     if (room?.snapshot && (mode === 'room' || room.revision > state.revision)) {
       const next = room.snapshot;
       const now = clock.elapsedMs;
@@ -211,12 +214,11 @@ export function createLocalGame(
         if (mode === 'room') startedAt = now;
         state = next;
         mode = next.winner ? 'results' : 'playing';
-        lastRoll = next.dice === null ? null : { value: next.dice, seat: next.currentSeat };
-        if (next.winner) durationMs = now - startedAt;
-        notice = 'Comparte tiradas y movimientos con la sala.';
+        lastRoll = room.last_roll ?? (next.dice === null ? null : { value: next.dice, seat: next.currentSeat });
+        notice = room.revision ? 'Partida recuperada.' : 'Comparte tiradas y movimientos con la sala.';
         clearSelection();
         scene.reset(next);
-        if (next.dice !== null) scene.showDiceFace(next.dice);
+        if (lastRoll) scene.showDiceFace(lastRoll.value);
       } else {
         present(state, next, room.events, now);
       }
@@ -324,7 +326,7 @@ export function createLocalGame(
         scene.settle(state, atMs);
         if (state.winner) {
           mode = 'results';
-          durationMs = atMs - startedAt;
+          if (!online) durationMs = atMs - startedAt;
         } else if (!online) {
           schedule(atMs);
         }
@@ -339,7 +341,12 @@ export function createLocalGame(
     }
     if (dirty) refresh();
     const remaining = Math.min(HUMAN_DECISION_MS, Math.max(0, deadline - now));
-    const seconds = !online && canControl() ? Math.ceil(remaining / 1000) : null;
+    let seconds = !online && canControl() ? Math.ceil(remaining / 1000) : null;
+    const room = roomView?.room;
+    if (roomView && room?.deadline_at && room.status === 'active' && !busy && currentPlayer(state).kind === 'human') {
+      const ms = Date.parse(room.deadline_at) - Date.now() - roomView.serverOffset;
+      seconds = Math.ceil(Math.min(HUMAN_DECISION_MS, Math.max(0, ms)) / 1000);
+    }
     const counting = mode === 'countdown' ? Math.ceil((countdownUntil - now) / 1000) : null;
     if (seconds !== lastSeconds || counting !== lastCounting) {
       hud.updateTime(seconds, counting);
@@ -412,6 +419,7 @@ export function createLocalGame(
           : mode === 'playing' ? busy?.until ?? (online ? null : deadline) : null,
         room: roomView?.room ? {
           code: roomView.room.code, seat: roomView.seat, members: roomView.members.length,
+          epoch: roomView.room.epoch, deadline: roomView.room.deadline_at, resultSaved: roomView.resultSaved,
           host: roomView.host, connected: roomView.connected, pending: roomView.pending,
         } : null,
       };

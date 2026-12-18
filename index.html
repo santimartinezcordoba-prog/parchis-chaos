@@ -10,7 +10,7 @@
     <main class="shell">
       <header class="masthead">
         <p class="project-label"><span class="project-mark" aria-hidden="true"></span> Parchís Chaos</p>
-        <p class="session-label">Sesión <strong>05</strong> de 08</p>
+        <p class="session-label">Sesión <strong>06</strong> de 08</p>
       </header>
 
       <section class="intro" aria-labelledby="title">
@@ -77,10 +77,21 @@
                       <button type="submit">Unirse</button>
                     </div>
                   </form>
+                  <button type="button" class="open-ranking">Ver clasificación</button>
                 </div>
                 <p class="online-setup" hidden>Configura Supabase para habilitar las salas en red.</p>
               </div>
             </section>
+
+            <dialog class="match-card ranking" aria-labelledby="ranking-title">
+              <h2 id="ranking-title">Clasificación</h2>
+              <p class="ranking-status" role="status"></p>
+              <table hidden>
+                <thead><tr><th>Jugador</th><th>Partidas</th><th>Victorias</th><th>Fichas en meta</th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <form method="dialog"><button>Cerrar</button></form>
+            </dialog>
 
             <section class="match-overlay match-room" aria-labelledby="room-title" hidden>
               <div class="match-card">
@@ -89,6 +100,10 @@
                 <p class="room-waiting-status" role="status"></p>
                 <ul class="room-waiting-members" aria-label="Jugadores en la sala" hidden></ul>
                 <div class="room-waiting-actions" hidden>
+                  <div class="room-bots" hidden>
+                    <button class="remove-bot" type="button">Quitar bot</button>
+                    <button class="add-bot" type="button">Añadir bot</button>
+                  </div>
                   <button class="room-ready" type="button" aria-pressed="false">Estoy listo</button>
                   <button class="room-start" type="button" hidden>Iniciar partida</button>
                 </div>
@@ -112,6 +127,7 @@
                   <dt>Objetos usados</dt><dd class="result-items"></dd>
                   <dt>Duración</dt><dd class="result-time"></dd>
                 </dl>
+                <p class="result-network" role="status" hidden></p>
                 <button class="return-menu" type="button">Volver al menú</button>
               </div>
             </section>
@@ -191,7 +207,8 @@
           <p class="scene-status" role="status">Iniciando WebGL…</p>
           <div class="online-footer" hidden>
             <p class="online-status" role="status"></p>
-            <button type="button" class="close-room-active">Cerrar vista</button>
+            <span class="online-role"></span>
+            <button type="button" class="close-room-active">Salir de la sala</button>
           </div>
           <p class="view-status">Perspectiva</p>
         </footer>

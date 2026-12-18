@@ -1,6 +1,6 @@
 # Parchís Chaos
 
-Videojuego de estrategia y azar para navegador. La especificación de Parchís Chaos 1.0 define el alcance y las reglas. Las salas por código permiten compartir el tablero, las tiradas y los movimientos. La sesión 6 empieza con un vestíbulo de jugadores listos. La partida local contra tres bots sigue disponible sin credenciales.
+Videojuego de estrategia y azar para navegador. La especificación de Parchís Chaos 1.0 define el alcance y las reglas. Las salas por código permiten compartir el tablero, las tiradas y los movimientos. La sesión 6 incorpora bots, reloj, reconexión, relevo del anfitrión y clasificación. La partida local contra tres bots sigue disponible sin credenciales.
 
 ## Jugar en local
 
@@ -24,18 +24,21 @@ Arrastra para girar y usa la rueda o una pinza para cambiar el zoom. **Cenital**
 
 ## Probar las salas en red
 
-1. Ejecuta `supabase start` con Docker y la CLI de Supabase. El proyecto incluye la migración y habilita Auth anónima para el entorno local.
+1. Ejecuta `supabase start` con Docker y la CLI de Supabase. El proyecto incluye tres migraciones y habilita Auth anónima para el entorno local. Si ya tenías una instancia de la sesión 5, aplica las migraciones pendientes con `supabase migration up --local`.
 2. Copia `.env.example` a `.env.local`. Completa `VITE_SUPABASE_URL` con la URL de API y `VITE_SUPABASE_PUBLISHABLE_KEY` con la clave publicable o `anon`, disponibles en `supabase status`. El cliente usa exclusivamente una clave pública.
-3. Arranca Vite. Crea una sala de 2, 3 o 4 plazas en un perfil del navegador. En otro perfil o contexto privado, abre la misma aplicación y escribe el código. Marcad «Estoy listo» en ambos perfiles. El anfitrión pulsa «Iniciar partida» cuando hay al menos dos personas y todas están listas; no hace falta llenar la sala.
-4. Tira el dado y confirma un movimiento. Solo el color en turno puede enviar una acción. Todos los miembros ven la tirada y el avance.
-
-La sesión 5 sincroniza las acciones `ROLL` y `MOVE`. El anfitrión aplica el motor local al estado compartido. El vestíbulo de la sesión 6 añade una lista de jugadores, confirmación de disponibilidad e inicio manual. Un jugador que recarga puede volver con su mismo código y perfil. Siguen pendientes los bots de sala, los plazos, la recuperación automática, la migración en partida y el ranking.
+3. Arranca Vite. Crea una sala de 2, 3 o 4 plazas en un perfil del navegador. En otro perfil o contexto privado, abre la misma aplicación y escribe el código. El anfitrión puede añadir o quitar bots. Con al menos dos plazas ocupadas y todas las personas conectadas y listas, el anfitrión puede pulsar **Iniciar partida**.
+4. El color en turno tiene 30 segundos para tirar y otros 30 para mover. Usa el escudo o la bomba portátil antes de tirar. Al vencer el plazo, el anfitrión aplica la decisión automática del motor.
+5. Recarga para recuperar la partida en la misma pestaña. En una pestaña nueva, usa el código con el mismo perfil. Si sale el anfitrión, el miembro conectado más antiguo toma el relevo. Cuando todos salen, la siguiente conexión reanuda la partida.
+6. Al terminar, cada perfil guarda su resultado. Si estabas desconectado, vuelve a entrar con tu código. **Ver clasificación** muestra victorias, partidas y fichas en meta por alias.
 
 Para ejecutar la prueba con dos contextos de navegador, carga las dos variables públicas de `.env.local` en el proceso de Playwright.
 
 ```sh
-node --env-file=.env.local node_modules/@playwright/test/cli.js test --grep 'sincroniza dos identidades'
+node --env-file=.env.local node_modules/@playwright/test/cli.js test tests/e2e/online.spec.ts
+node --env-file=.env.local --import tsx --test tests/integration/network-match.test.ts
 ```
+
+La segunda orden ejecuta una partida por Realtime con dos identidades y un bot, y comprueba la transferencia de una acción pendiente. Usa una instancia de prueba aislada porque crea usuarios anónimos, salas y resultados reales. La partida tarda varios minutos.
 
 `CHAOS_NET_CAPTURE_DIR` permite guardar una captura de cada contexto. El entorno de prueba debe tener aplicadas las migraciones. La suite local sigue disponible sin la configuración de Supabase.
 
@@ -76,7 +79,8 @@ En desarrollo, una URL como `/?seed=3` reproduce la secuencia del dado. `window.
 ## Documentación y créditos
 
 - [Diseño en una página](docs/diseno.md)
-- [Protocolo de red previsto](docs/red.md)
+- [Protocolo de red](docs/red.md)
+- [Informe de la sesión 6](docs/sesiones/06.md)
 - [Informe de la sesión 5](docs/sesiones/05.md)
 - [Captura del anfitrión](docs/evidencias/sesion-05-anfitrion.png)
 - [Captura del invitado](docs/evidencias/sesion-05-invitado.png)
@@ -87,5 +91,3 @@ En desarrollo, una URL como `/?seed=3` reproduce la secuencia del dado. `window.
 - [Informe de la sesión 3](docs/sesiones/03.md)
 
 Las mallas, texturas e iconos se generan en código. Three.js utiliza la licencia MIT y Rapier la licencia Apache 2.0. Los avisos de licencia se distribuyen con cada paquete npm. [Three.js](https://github.com/mrdoob/three.js/blob/dev/LICENSE) · [Rapier](https://github.com/dimforge/rapier/blob/master/LICENSE)
-
-- [Inicio de la sesión 6](docs/sesiones/06.md)

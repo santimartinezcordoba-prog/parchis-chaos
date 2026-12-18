@@ -36,7 +36,6 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
   const menu = required<HTMLElement>('.match-menu', viewer);
   const start = required<HTMLButtonElement>('.start-match', menu);
   const room = required<HTMLElement>('.match-room', viewer);
-  const inventoryRow = required<HTMLElement>('.inventory-row', panel);
   start.disabled = false;
   const countdown = required<HTMLElement>('.match-countdown', viewer);
   const countdownValue = required<HTMLElement>('.countdown-value', countdown);
@@ -98,10 +97,8 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
       actor.textContent = theme.name;
       actor.style.setProperty('--seat-color', theme.color);
       const online = view.onlineSeat !== undefined;
-      actorKind.textContent = online ? view.onlineSeat === current.seat ? 'Tú' : 'Rival'
-        : current.kind === 'human' ? 'Tú' : 'Bot';
-      timer.hidden = online;
-      inventoryRow.hidden = online;
+      actorKind.textContent = current.kind === 'bot' ? 'Bot'
+        : online && view.onlineSeat !== current.seat ? 'Rival' : 'Tú';
       round.textContent = String(view.round);
       face.textContent = view.rolling ? '…' : view.lastRoll ? String(view.lastRoll.value) : '—';
       source.textContent = view.lastRoll ? COLOR_THEME[view.state.players[view.lastRoll.seat]!.color].name : '';
