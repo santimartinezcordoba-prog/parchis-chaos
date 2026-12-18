@@ -887,3 +887,17 @@ kbd {
     justify-content: space-between;
   }
 }
+
+.room-waiting-members {
+  margin: 0.6rem 0;
+  padding-inline-start: 1.3rem;
+  text-align: start;
+}
+
+.room-waiting-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-block: 0.65rem;
+}

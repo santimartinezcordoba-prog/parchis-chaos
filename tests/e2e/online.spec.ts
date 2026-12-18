@@ -40,13 +40,29 @@ test('sincroniza dos identidades anónimas y cuatro revisiones por Supabase Real
     const guestRealtime: string[] = [];
     host.on('websocket', (socket) => hostRealtime.push(socket.url()));
     guest.on('websocket', (socket) => guestRealtime.push(socket.url()));
+    await host.locator('#room-capacity').selectOption('4');
     await host.getByRole('button', { name: 'Crear sala' }).click();
-    await expect(host.locator('.room-waiting-status')).toContainText('1/2 plazas ocupadas', { timeout: 25_000 });
+    await expect(host.locator('.room-waiting-status')).toContainText('1/4 plazas ocupadas', { timeout: 25_000 });
     const code = await host.locator('.room-waiting-code').innerText();
     expect(code).toMatch(/^[A-Z]{4}$/);
 
     await guest.getByLabel('Código de sala').fill(code.toLowerCase());
     await guest.getByRole('button', { name: 'Unirse' }).click();
+    const start = host.getByRole('button', { name: 'Iniciar partida' });
+    await expect(host.locator('.room-waiting-status')).toContainText('2/4 plazas ocupadas', { timeout: 25_000 });
+    await expect(start).toBeDisabled();
+    await expect(guest.getByRole('button', { name: 'Iniciar partida' })).toBeHidden();
+    await host.getByRole('button', { name: 'Estoy listo' }).click();
+    await expect(host.getByRole('button', { name: 'Ya no estoy listo' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(start).toBeDisabled();
+    await guest.getByRole('button', { name: 'Estoy listo' }).click();
+    await expect(start).toBeEnabled({ timeout: 20_000 });
+    await guest.getByRole('button', { name: 'Ya no estoy listo' }).click();
+    await expect(start).toBeDisabled({ timeout: 20_000 });
+    await guest.getByRole('button', { name: 'Estoy listo' }).click();
+    await expect(start).toBeEnabled({ timeout: 20_000 });
+    await expect(host.locator('.online-footer')).toBeHidden();
+    await start.click();
     await expect(host.locator('.online-footer')).toBeVisible({ timeout: 30_000 });
     await expect(guest.locator('.online-footer')).toBeVisible({ timeout: 30_000 });
     await expect(host.locator('.online-status')).toHaveText(`Sala ${code} · En directo`, { timeout: 30_000 });
@@ -140,11 +156,18 @@ test('sincroniza dos identidades anónimas y cuatro revisiones por Supabase Real
     expect(synced.game.players[1]!.pieces[0]!.progress).toBe(0);
     expect(synced.game.revision).toBe(4);
 
+    await guest.reload();
+    await guest.getByLabel('Código de sala').fill(code);
+    await guest.getByRole('button', { name: 'Unirse' }).click();
+    await expect(guest.locator('.online-status')).toHaveText(`Sala ${code} · En directo`, { timeout: 25_000 });
+    expect((await snapshot(guest)).room?.seat).toBe(1);
+    expect((await snapshot(guest)).game).toEqual(synced.game);
+
     const captures = process.env.CHAOS_NET_CAPTURE_DIR;
     if (captures) {
       await mkdir(captures, { recursive: true });
-      await host.screenshot({ path: join(captures, 'sesion-05-anfitrion.png'), fullPage: true });
-      await guest.screenshot({ path: join(captures, 'sesion-05-invitado.png'), fullPage: true });
+      await host.screenshot({ path: join(captures, 'sesion-06-anfitrion.png'), fullPage: true });
+      await guest.screenshot({ path: join(captures, 'sesion-06-invitado.png'), fullPage: true });
     }
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()]);

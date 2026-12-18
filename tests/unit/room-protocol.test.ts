@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../src/core/rules';
-import { asCoreAction, intentFor } from '../../src/net/protocol';
+import { asCoreAction, intentFor, lobbyPlayerCount } from '../../src/net/protocol';
 
 describe('plazas y mensajes de sala', () => {
   it.each([
@@ -19,5 +19,19 @@ describe('plazas y mensajes de sala', () => {
     expect(message).toEqual({ type: 'MOVE', pieceId: 'green:0' });
     expect(asCoreAction(message!, 1)).toEqual({ type: 'MOVE', pieceId: 'green:0', actor: 1 });
     expect(intentFor({ type: 'TIMEOUT', actor: 1 })).toBeUndefined();
+  });
+});
+
+describe('vestíbulo', () => {
+  const members = [0, 1, 2, 3].map((seat) => ({ uid: String(seat), seat, ready: true }));
+
+  it('admite de dos a cuatro personas listas sin obligar a llenar todas las plazas', () => {
+    expect(lobbyPlayerCount([])).toBeUndefined();
+    expect(lobbyPlayerCount(members.slice(0, 1))).toBeUndefined();
+    for (const size of [2, 3, 4]) expect(lobbyPlayerCount(members.slice(0, size))).toBe(size);
+  });
+
+  it('no permite empezar si alguna persona no está lista', () => {
+    expect(lobbyPlayerCount([members[0]!, { ...members[1]!, ready: false }])).toBeUndefined();
   });
 });

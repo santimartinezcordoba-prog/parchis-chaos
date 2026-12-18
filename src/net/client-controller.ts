@@ -1,5 +1,6 @@
+import { createGame } from '../core/rules';
 import { processHostRoom } from './host-controller';
-import type { Member, Room, RoomIntent } from './protocol';
+import { lobbyPlayerCount, type Member, type Room, type RoomIntent } from './protocol';
 import { roomError, type RoomService } from './room-service';
 
 export type RoomView = Readonly<{
@@ -9,6 +10,7 @@ export type RoomView = Readonly<{
   host: boolean;
   connected: boolean;
   pending: boolean;
+  lobbyBusy: boolean;
   error: string | null;
 }>;
 
@@ -20,13 +22,14 @@ export function createClientController(
   let connected = false;
   let error: string | null = null;
   let pending: { id: string; revision: number } | null = null;
+  let lobbyBusy = false;
   let dirty = false;
   let working = false;
   let closed = false;
 
   function notify() {
     if (!closed) onView({
-      room, members, connected, pending: pending !== null, error,
+      room, members, connected, pending: pending !== null, lobbyBusy, error,
       seat: members.find((member) => member.uid === uid)?.seat ?? null,
       host: room?.host_uid === uid,
     });
@@ -56,7 +59,7 @@ export function createClientController(
         }
         notify();
         if (!closed && connected && room.host_uid === uid) {
-          const advanced = await processHostRoom(service, room, members, seed, () => !closed && connected);
+          const advanced = await processHostRoom(service, room, members, () => !closed && connected);
           if (advanced) dirty = true;
         }
       }
@@ -80,7 +83,36 @@ export function createClientController(
     else notify();
   });
 
+  async function lobbyOperation(request: () => Promise<void>) {
+    if (closed || !connected || room?.status !== 'waiting' || lobbyBusy) return;
+    lobbyBusy = true;
+    error = null;
+    notify();
+    try {
+      await request();
+    } catch (reason) {
+      error = roomError(reason);
+    } finally {
+      lobbyBusy = false;
+      notify();
+      changed();
+    }
+  }
+
   return {
+    toggleReady() {
+      const me = members.find((member) => member.uid === uid);
+      if (me) void lobbyOperation(() => service.setReady(roomId, !me.ready));
+    },
+    start() {
+      const players = lobbyPlayerCount(members);
+      if (room?.host_uid === uid && players) {
+        void lobbyOperation(() => service.activate(roomId, createGame(seed(), 'humans', players)));
+      }
+    },
+    async leaveLobby() {
+      if (room?.status === 'waiting') await service.leaveLobby(roomId);
+    },
     send(intent: RoomIntent): boolean {
       if (closed || !connected || !room || room.status !== 'active' || pending) return false;
       const target = room;

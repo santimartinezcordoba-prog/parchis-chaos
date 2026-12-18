@@ -12,6 +12,8 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   ACTION_DUPLICATE: 'La acción ya se envió.',
   ACTION_PENDING: 'Ya hay una acción pendiente para este turno.',
   STALE_ACTION: 'La sala avanzó. Espera al siguiente estado.',
+  LOBBY_NOT_READY: 'Hace falta un mínimo de dos jugadores y que todos estén listos.',
+  HOST_REQUIRED: 'Solo el anfitrión puede iniciar la partida.',
   ROOM_INACTIVE: 'La sala no está activa.',
 };
 
@@ -50,11 +52,17 @@ export function createRoomService(url: string, key: string) {
       const [room, members] = await Promise.all([
         client.from('rooms').select('id,code,status,host_uid,capacity,epoch,revision,snapshot,events,ack_action_id')
           .eq('id', id).single(),
-        client.from('room_members').select('uid,seat').eq('room_id', id).order('seat'),
+        client.from('room_members').select('uid,seat,ready').eq('room_id', id).order('seat'),
       ]);
       if (room.error) throw room.error;
       if (members.error) throw members.error;
       return { room: room.data as Room, members: members.data as Member[] };
+    },
+    async setReady(id: string, ready: boolean) {
+      await rpc('chaos_set_ready', { p_room_id: id, p_ready: ready });
+    },
+    async leaveLobby(id: string) {
+      await rpc('chaos_leave_lobby', { p_room_id: id });
     },
     async activate(id: string, snapshot: GameState) {
       await rpc('chaos_activate_room', { p_room_id: id, p_snapshot: snapshot });
@@ -95,6 +103,7 @@ function watch(client: SupabaseClient, roomId: string, changed: () => void, conn
   const channel = client.channel(`chaos-room:${roomId}`)
     .on('postgres_changes', { schema: 'public', event: 'UPDATE', table: 'rooms', filter: `id=eq.${roomId}` }, changed)
     .on('postgres_changes', { schema: 'public', event: 'INSERT', table: 'room_members', filter: `room_id=eq.${roomId}` }, changed)
+    .on('postgres_changes', { schema: 'public', event: 'UPDATE', table: 'room_members', filter: `room_id=eq.${roomId}` }, changed)
     .on('postgres_changes', { schema: 'public', event: 'INSERT', table: 'actions', filter: `room_id=eq.${roomId}` }, changed)
     .on('postgres_changes', { schema: 'public', event: 'UPDATE', table: 'actions', filter: `room_id=eq.${roomId}` }, changed)
     .subscribe((status) => connection(status === 'SUBSCRIBED'));

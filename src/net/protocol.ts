@@ -18,7 +18,7 @@ export type Room = Readonly<{
   ack_action_id: string | null;
 }>;
 
-export type Member = Readonly<{ uid: string; seat: number }>;
+export type Member = Readonly<{ uid: string; seat: number; ready: boolean }>;
 
 export type PendingAction = Readonly<{
   action_id: string;
@@ -38,4 +38,10 @@ export function intentFor(action: Action): RoomIntent | undefined {
 
 export function asCoreAction(intent: RoomIntent, actor: number): TurnAction {
   return intent.type === 'ROLL' ? { type: 'ROLL', actor } : { type: 'MOVE', actor, pieceId: intent.pieceId };
+}
+
+/** A waiting lobby can start with two or more players, without filling all advertised slots. */
+export function lobbyPlayerCount(members: readonly Member[]): SeatCapacity | undefined {
+  const size = members.length;
+  return (size === 2 || size === 3 || size === 4) && members.every(({ ready }) => ready) ? size : undefined;
 }

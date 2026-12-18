@@ -1,6 +1,6 @@
 # Parchís Chaos
 
-Videojuego de estrategia y azar para navegador. La especificación de Parchís Chaos 1.0 define el alcance y las reglas. La sesión 5 añade salas por código para compartir el tablero, las tiradas y los movimientos. La partida local contra tres bots sigue disponible sin credenciales.
+Videojuego de estrategia y azar para navegador. La especificación de Parchís Chaos 1.0 define el alcance y las reglas. Las salas por código permiten compartir el tablero, las tiradas y los movimientos. La sesión 6 empieza con un vestíbulo de jugadores listos. La partida local contra tres bots sigue disponible sin credenciales.
 
 ## Jugar en local
 
@@ -26,10 +26,10 @@ Arrastra para girar y usa la rueda o una pinza para cambiar el zoom. **Cenital**
 
 1. Ejecuta `supabase start` con Docker y la CLI de Supabase. El proyecto incluye la migración y habilita Auth anónima para el entorno local.
 2. Copia `.env.example` a `.env.local`. Completa `VITE_SUPABASE_URL` con la URL de API y `VITE_SUPABASE_PUBLISHABLE_KEY` con la clave publicable o `anon`, disponibles en `supabase status`. El cliente usa exclusivamente una clave pública.
-3. Arranca Vite. Crea una sala de 2, 3 o 4 plazas en un perfil del navegador. En otro perfil o contexto privado, abre la misma aplicación y escribe el código. La vista compartida se activa cuando se llenan las plazas.
+3. Arranca Vite. Crea una sala de 2, 3 o 4 plazas en un perfil del navegador. En otro perfil o contexto privado, abre la misma aplicación y escribe el código. Marcad «Estoy listo» en ambos perfiles. El anfitrión pulsa «Iniciar partida» cuando hay al menos dos personas y todas están listas; no hace falta llenar la sala.
 4. Tira el dado y confirma un movimiento. Solo el color en turno puede enviar una acción. Todos los miembros ven la tirada y el avance.
 
-La sesión 5 sincroniza las acciones `ROLL` y `MOVE`. El anfitrión aplica el motor local al estado compartido. Listo, control del inicio, bots de sala, plazos en red, reconexión, migración y ranking pertenecen a la sesión 6.
+La sesión 5 sincroniza las acciones `ROLL` y `MOVE`. El anfitrión aplica el motor local al estado compartido. El vestíbulo de la sesión 6 añade una lista de jugadores, confirmación de disponibilidad e inicio manual. Un jugador que recarga puede volver con su mismo código y perfil. Siguen pendientes los bots de sala, los plazos, la recuperación automática, la migración en partida y el ranking.
 
 Para ejecutar la prueba con dos contextos de navegador, carga las dos variables públicas de `.env.local` en el proceso de Playwright.
 
@@ -87,3 +87,5 @@ En desarrollo, una URL como `/?seed=3` reproduce la secuencia del dado. `window.
 - [Informe de la sesión 3](docs/sesiones/03.md)
 
 Las mallas, texturas e iconos se generan en código. Three.js utiliza la licencia MIT y Rapier la licencia Apache 2.0. Los avisos de licencia se distribuyen con cada paquete npm. [Three.js](https://github.com/mrdoob/three.js/blob/dev/LICENSE) · [Rapier](https://github.com/dimforge/rapier/blob/master/LICENSE)
+
+- [Inicio de la sesión 6](docs/sesiones/06.md)
