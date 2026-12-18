@@ -1,6 +1,5 @@
-import { COMMON_LENGTH, FINISH_PROGRESS, positionForProgress, type BoardPosition } from './board';
-import type { DomainEvent, GameState, MoveChoice, Piece, PieceMoved, Player, Progress, TileEffect } from './types';
-import { drawUniform } from './rng';
+import { commonProgress, FINISH_PROGRESS, positionForProgress, type BoardPosition } from './board';
+import type { DomainEvent, GameState, Piece, PieceId, PieceMoved, Player, Progress } from './types';
 
 export function pointOf(piece: Piece): BoardPosition | undefined {
   return typeof piece.progress === 'number' ? positionForProgress(piece.owner, piece.progress) : undefined;
@@ -23,7 +22,7 @@ export function changePlayer(state: GameState, player: Player): GameState {
   return { ...state, players: state.players.map((entry) => entry.seat === player.seat ? player : entry) };
 }
 
-function changePiece(state: GameState, piece: Piece): GameState {
+export function changePiece(state: GameState, piece: Piece): GameState {
   const player = state.players.find(({ color }) => color === piece.owner)!;
   return changePlayer(state, { ...player, pieces: player.pieces.map((entry) => entry.id === piece.id ? piece : entry) });
 }
@@ -50,7 +49,7 @@ function pathForMove(from: Progress, progress: number): readonly Progress[] {
   });
 }
 
-function land(
+export function land(
   state: GameState, piece: Piece, progress: number, cause: PieceMoved['cause'], events: DomainEvent[],
 ): GameState {
   const point = positionForProgress(piece.owner, progress);
@@ -67,61 +66,33 @@ function land(
   return next;
 }
 
-function applyEffect(
-  state: GameState, piece: Piece, progress: number, effect: TileEffect, portalDelta: number, events: DomainEvent[],
-): GameState {
-  let next = {
-    ...state,
-    stats: { ...state.stats, effects: { ...state.stats.effects, [effect]: state.stats.effects[effect] + 1 } },
-  };
-
-  if (effect === 'box') {
-    events.push({ type: 'TILE_EFFECT', effect, pieceId: piece.id });
-    const owner = currentPlayer(next);
-    if (owner.inventory !== null) return next;
-    const draw = drawUniform(next.rngState, 2);
-    const item = draw.value === 0 ? 'SHIELD' : 'MINE';
-    events.push({ type: 'ITEM_FOUND', seat: owner.seat, item });
-    return changePlayer({ ...next, rngState: draw.state }, { ...owner, inventory: item });
+export function pieceById(state: GameState, id: PieceId): Piece {
+  for (const player of state.players) {
+    const piece = player.pieces.find((candidate) => candidate.id === id);
+    if (piece) return piece;
   }
-
-  if (effect !== 'portal' && piece.shieldExpiry !== null) {
-    events.push({ type: 'TILE_EFFECT', effect, pieceId: piece.id, blocked: 'shield' });
-    return changePiece(next, { ...piece, shieldExpiry: null });
-  }
-
-  if (effect === 'trap') {
-    events.push({ type: 'TILE_EFFECT', effect, pieceId: piece.id });
-    return changePiece(next, { ...piece, trapExpiry: next.turnCounters[next.currentSeat]! + 1 });
-  }
-
-  const target = Math.min(COMMON_LENGTH - 1, Math.max(0, progress + (effect === 'portal' ? portalDelta : -6)));
-  if (!canLand(next, piece, target)) {
-    events.push({ type: 'TILE_EFFECT', effect, pieceId: piece.id, blocked: 'destination' });
-    return next;
-  }
-
-  events.push({ type: 'TILE_EFFECT', effect, pieceId: piece.id });
-  if (target !== progress) next = land(next, piece, target, effect, events);
-  return next;
+  throw new Error('Ficha inexistente.');
 }
 
-export function resolveMove(state: GameState, choice: MoveChoice, events: DomainEvent[]): GameState {
-  const piece = currentPlayer(state).pieces.find(({ id }) => id === choice.pieceId)!;
-  const progress = choice.to === 'FINISH' ? FINISH_PROGRESS : choice.to;
-  let next = land(state, piece, progress, 'dice', events);
+export function unprotected(piece: Piece): boolean {
+  const point = pointOf(piece);
+  return point?.zone === 'common' && point.kind !== 'safe' && piece.shieldExpiry === null;
+}
 
+export function openDestination(state: GameState, piece: Piece, progress: number): boolean {
+  if (progress < 0) return false;
   const point = positionForProgress(piece.owner, progress);
-  if (point.zone !== 'common' || point.kind === 'safe') return next;
+  return point.zone === 'common' && (point.kind === 'safe' || !occupantAt(state, point));
+}
 
-  const moved = { ...piece, progress };
-  const mine = next.mines.find(({ tileIndex }) => tileIndex === point.index);
-  if (mine && mine.owner !== piece.owner) {
-    next = { ...next, mines: next.mines.filter((entry) => entry !== mine) };
-    return applyEffect(next, moved, progress, 'mine', 0, events);
+export function swapPieces(state: GameState, own: Piece, rival: Piece, events: DomainEvent[]): GameState {
+  // Resolve both destinations against the original board, without capture or secondary effects.
+  function relocate(piece: Piece, other: Piece) {
+    const target = pointOf(other);
+    if (target?.zone !== 'common') throw new Error('Intercambio fuera del anillo.');
+    const progress = commonProgress(piece.owner, target.index);
+    events.push({ type: 'PIECE_MOVED', pieceId: piece.id, from: piece.progress, path: [progress], cause: 'swap' });
+    return { ...piece, progress };
   }
-
-  if (point.kind === 'normal') return next;
-  const portalDelta = point.sector === 'red' || point.sector === 'green' ? 4 : -4;
-  return applyEffect(next, moved, progress, point.kind, portalDelta, events);
+  return changePiece(changePiece(state, relocate(own, rival)), relocate(rival, own));
 }

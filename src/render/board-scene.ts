@@ -59,7 +59,7 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
   const mineBadge = new PlaneGeometry(0.34, 0.34);
   const minePaint = new MeshStandardMaterial({ color: '#592b43', roughness: 0.65 });
   const mineSign = new MeshStandardMaterial({ map: makeEmblem('bomb', '#592b43', '#ffbc8f') });
-  const mineMarkers = players.map(() => {
+  const mineMarkers = Array.from({ length: players.length + 3 }, () => {
     const group = new Group();
     const base = new Mesh(mineGeometry, minePaint);
     const sign = new Mesh(mineBadge, mineSign);
@@ -122,12 +122,14 @@ export function createBoardScene(canvas: HTMLCanvasElement, players: readonly Pl
       dice.settle();
       pawns.settle(state.players);
       showMines(state.mines);
+      mesh.setPortalDirection(state.portalDirection);
       renderer.shadowMap.needsUpdate = true;
     },
     reset(state: GameState) {
       dice.reset();
       pawns.settle(state.players);
       showMines(state.mines);
+      mesh.setPortalDirection(state.portalDirection);
       renderer.shadowMap.needsUpdate = true;
     },
     showChoices(choices: readonly PieceId[], selected: PieceId | null, destinations: ReadonlyMap<BoardPosition, boolean>) {

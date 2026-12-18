@@ -193,8 +193,8 @@ export function createPieceMeshes(players: readonly Player[]) {
         const origin = pendingPoses.get(piece.id) ?? { position: pawn.position.clone(), scale: pawn.scale.x };
         const steps: readonly Progress[] = event.type === 'PIECE_CAPTURED' ? ['HOME'] : event.path;
         const path = steps.map((step) => poseFor(piece, step));
-        const stepMs = event.type === 'PIECE_CAPTURED' ? CAPTURE_MS : STEP_MS;
-        const lift = event.type === 'PIECE_CAPTURED' ? 1.3 : event.cause === 'portal' ? 0.72 : 0.24;
+        const stepMs = event.type === 'PIECE_CAPTURED' || event.cause === 'swap' ? CAPTURE_MS : STEP_MS;
+        const lift = event.type === 'PIECE_CAPTURED' || event.cause === 'swap' ? 1.3 : event.cause === 'portal' ? 0.72 : 0.24;
         const end = start + path.length * stepMs;
         const motion = { pawn, route: [origin, ...path], start, end, stepMs, lift, pieceId: event.pieceId };
         start = end;

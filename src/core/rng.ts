@@ -8,7 +8,10 @@ export function nextUint32(state: number) {
   return { value: (mixed ^ (mixed >>> 14)) >>> 0, state: next };
 }
 
-export function drawUniform(state: number, size: 2 | 6) {
+export function drawUniform(state: number, size: number) {
+  if (!Number.isInteger(size) || size < 1 || size > UINT32_RANGE) {
+    throw new RangeError('El tamaño del sorteo debe ser un entero entre 1 y 2³².');
+  }
   const limit = UINT32_RANGE - (UINT32_RANGE % size);
   let draw = nextUint32(state);
   // Reject the incomplete final interval so each outcome has the same number of inputs.

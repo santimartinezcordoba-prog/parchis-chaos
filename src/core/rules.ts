@@ -1,7 +1,9 @@
-import { BOARD_COLORS, COMMON_LENGTH, FINISH_PROGRESS, positionForProgress } from './board';
-import { canLand, changePlayer, currentPlayer, isTrapped, occupantAt, pointOf, resolveMove } from './movement';
+import { BOARD_COLORS, FINISH_PROGRESS } from './board';
+import { globalEvent, resolveMove } from './effects';
+import { itemActions, useItem } from './items';
+import { canLand, changePlayer, currentPlayer, isTrapped } from './movement';
 import { rollDie } from './rng';
-import { PIECE_SLOTS, type Action, type ActionResult, type DomainEvent, type GameState, type ItemAction, type MoveChoice } from './types';
+import { PIECE_SLOTS, type Action, type ActionResult, type DomainEvent, type GameState, type MoveChoice } from './types';
 
 export function createGame(seed: number, mode: 'local' | 'bots' | 'humans' = 'local', seats: 2 | 3 | 4 = 4): GameState {
   const initialSeed = seed >>> 0;
@@ -17,6 +19,9 @@ export function createGame(seed: number, mode: 'local' | 'bots' | 'humans' = 'lo
     turnCounters: colors.map((_, seat) => Number(seat === 0)),
     turnMoved: false,
     extraUsed: false,
+    extraPending: false,
+    portalDirection: 1,
+    dieOptions: null,
     itemUsed: false,
     dice: null,
     legalChoices: [],
@@ -24,10 +29,12 @@ export function createGame(seed: number, mode: 'local' | 'bots' | 'humans' = 'lo
     winner: null,
     stats: {
       turns: 0, turnsWithoutMove: 0, rolls: 0, extraRolls: 0, captures: 0, itemsUsed: 0,
-      effects: { bomb: 0, portal: 0, box: 0, trap: 0, mine: 0 },
+      skippedTurns: 0,
+      effects: { bomb: 0, portal: 0, box: 0, trap: 0, mine: 0, swap: 0, steal: 0, chaos: 0, shield: 0 },
+      events: { BOMB_RAIN: 0, REVERSE_PORTALS: 0, STEAL_TURN: 0, GLOBAL_MOVE: 0 },
     },
     players: colors.map((color, seat) => ({
-      color, seat, kind: mode === 'humans' || (seat === 0 && mode === 'local') ? 'human' : 'bot', inventory: null,
+      color, seat, skipNext: false, kind: mode === 'humans' || (seat === 0 && mode === 'local') ? 'human' : 'bot', inventory: null,
       pieces: PIECE_SLOTS.map((slot) => ({
         id: `${color}:${slot}`, owner: color, slot, progress: 'HOME', shieldExpiry: null, trapExpiry: null,
       })),
@@ -35,7 +42,7 @@ export function createGame(seed: number, mode: 'local' | 'bots' | 'humans' = 'lo
   };
 }
 
-function choicesForRoll(state: GameState, roll: number): MoveChoice[] {
+export function choicesForRoll(state: GameState, roll: number): MoveChoice[] {
   const choices: MoveChoice[] = [];
   for (const piece of currentPlayer(state).pieces) {
     if (piece.progress === 'FINISH' || isTrapped(piece, state.turnCounters[state.currentSeat]!)) continue;
@@ -48,30 +55,11 @@ function choicesForRoll(state: GameState, roll: number): MoveChoice[] {
   return choices;
 }
 
-function itemActions(state: GameState): readonly ItemAction[] {
-  const { seat: actor, inventory, pieces } = currentPlayer(state);
-  if (state.extraUsed || state.itemUsed || inventory === null) return [];
-  if (inventory === 'SHIELD') {
-    return pieces.filter((piece) => pointOf(piece)?.zone === 'common' && piece.shieldExpiry === null)
-      .map(({ id }) => ({ type: 'USE_ITEM', actor, item: 'SHIELD', pieceId: id }));
-  }
-
-  const cells = new Set<number>();
-  for (const piece of pieces) {
-    if (typeof piece.progress !== 'number' || piece.progress >= COMMON_LENGTH) continue;
-    for (let distance = 1; distance <= 6 && piece.progress + distance < COMMON_LENGTH; distance += 1) {
-      const point = positionForProgress(piece.owner, piece.progress + distance);
-      if (point.zone === 'common' && point.kind !== 'safe' && !occupantAt(state, point)
-        && !state.mines.some(({ tileIndex }) => tileIndex === point.index)) cells.add(point.index);
-    }
-  }
-  return [...cells].sort((a, b) => a - b).map((tileIndex) => ({ type: 'USE_ITEM', actor, item: 'MINE', tileIndex }));
-}
-
 export function legalActions(state: GameState): readonly Action[] {
   const actor = state.currentSeat;
   if (state.phase === 'FINISHED') return [];
   if (state.phase === 'PRE_ROLL') return [{ type: 'ROLL', actor }, ...itemActions(state)];
+  if (state.phase === 'ROLL_CHOICE') return [{ type: 'CHOOSE_DIE', actor, index: 0 }, { type: 'CHOOSE_DIE', actor, index: 1 }];
   return state.legalChoices.map(({ pieceId }) => ({ type: 'MOVE', actor, pieceId }));
 }
 
@@ -83,11 +71,11 @@ function countTurn(state: GameState) {
   };
 }
 
-function endTurn(state: GameState): GameState {
+function advanceSeat(state: GameState, events: DomainEvent[]): GameState {
   const player = currentPlayer(state);
   const turn = state.turnCounters[player.seat]!;
   const currentSeat = (state.currentSeat + 1) % state.players.length;
-  const cleaned = changePlayer(state, {
+  let cleaned = changePlayer(state, {
     ...player,
     pieces: player.pieces.map((piece) => ({
       ...piece,
@@ -95,13 +83,14 @@ function endTurn(state: GameState): GameState {
       trapExpiry: piece.trapExpiry !== null && piece.trapExpiry <= turn ? null : piece.trapExpiry,
     })),
   });
+  if (currentSeat === 0 && state.round % 5 === 0) cleaned = globalEvent(cleaned, 'round', events);
   return {
     ...cleaned,
     currentSeat,
     turnCounters: state.turnCounters.map((value, seat) => value + (seat === currentSeat ? 1 : 0)),
     round: state.round + (currentSeat === 0 ? 1 : 0),
-    phase: 'PRE_ROLL', dice: null, legalChoices: [], turnMoved: false, extraUsed: false, itemUsed: false,
-    stats: countTurn(state),
+    phase: 'PRE_ROLL', dice: null, legalChoices: [], turnMoved: false, extraUsed: false, extraPending: false, itemUsed: false,
+    stats: countTurn(cleaned),
   };
 }
 
@@ -111,32 +100,17 @@ function endRoll(state: GameState, events: DomainEvent[]): GameState {
     events.push({ type: 'GAME_WON', color: player.color });
     return { ...state, phase: 'FINISHED', dice: null, legalChoices: [], winner: player.color, stats: countTurn(state) };
   }
-  if (state.dice === 6 && !state.extraUsed) {
+  if ((state.dice === 6 || state.extraPending) && !state.extraUsed) {
     events.push({ type: 'EXTRA_ROLL', seat: state.currentSeat });
-    return { ...state, phase: 'PRE_ROLL', dice: null, legalChoices: [], extraUsed: true };
+    return { ...state, phase: 'PRE_ROLL', dice: null, legalChoices: [], extraUsed: true, extraPending: false };
   }
-  return endTurn(state);
-}
-
-function useItem(state: GameState, action: ItemAction): GameState | undefined {
-  const valid = itemActions(state).some((entry) => entry.item === 'SHIELD'
-    ? action.item === 'SHIELD' && entry.pieceId === action.pieceId
-    : action.item === 'MINE' && entry.tileIndex === action.tileIndex);
-  if (!valid) return undefined;
-  const player = currentPlayer(state);
-  const next = {
-    ...state, itemUsed: true, stats: { ...state.stats, itemsUsed: state.stats.itemsUsed + 1 },
-  };
-  if (action.item === 'SHIELD') {
-    return changePlayer(next, {
-      ...player, inventory: null,
-      pieces: player.pieces.map((piece) => piece.id === action.pieceId
-        ? { ...piece, shieldExpiry: state.turnCounters[player.seat]! + 1 } : piece),
-    });
+  let next = advanceSeat(state, events);
+  while (currentPlayer(next).skipNext) {
+    events.push({ type: 'TURN_SKIPPED', seat: next.currentSeat });
+    next = changePlayer(next, { ...currentPlayer(next), skipNext: false });
+    next = advanceSeat({ ...next, stats: { ...next.stats, skippedTurns: next.stats.skippedTurns + 1 } }, events);
   }
-  const mines = state.mines.filter(({ owner }) => owner !== player.color);
-  mines.push({ owner: player.color, tileIndex: action.tileIndex });
-  return changePlayer({ ...next, mines }, { ...player, inventory: null });
+  return next;
 }
 
 export function applyAction(state: GameState, request: Action): ActionResult {
@@ -147,12 +121,18 @@ export function applyAction(state: GameState, request: Action): ActionResult {
   const revision = state.revision + 1;
   const events: DomainEvent[] = [];
 
-  if (action.type === 'ROLL') {
-    if (state.phase !== 'PRE_ROLL') return { ok: false, reason: 'wrong-phase' };
-    const draw = rollDie(state.rngState);
+  if (action.type === 'ROLL' || action.type === 'CHOOSE_DIE') {
+    if (action.type === 'ROLL' ? state.phase !== 'PRE_ROLL' : state.phase !== 'ROLL_CHOICE') {
+      return { ok: false, reason: 'wrong-phase' };
+    }
+    if (action.type === 'CHOOSE_DIE' && action.index !== 0 && action.index !== 1) {
+      return { ok: false, reason: 'illegal-move' };
+    }
+    const draw = action.type === 'ROLL' ? rollDie(state.rngState)
+      : { value: state.dieOptions![action.index], state: state.rngState };
     const legalChoices = choicesForRoll(state, draw.value);
     const rolled: GameState = {
-      ...state, revision, rngState: draw.state, dice: draw.value,
+      ...state, revision, rngState: draw.state, dice: draw.value, dieOptions: null,
       stats: { ...state.stats, rolls: state.stats.rolls + 1, extraRolls: state.stats.extraRolls + (state.extraUsed ? 1 : 0) },
     };
     events.push({ type: 'DICE_ROLLED', seat: action.actor, value: draw.value });
@@ -165,9 +145,9 @@ export function applyAction(state: GameState, request: Action): ActionResult {
 
   if (action.type === 'USE_ITEM') {
     if (state.phase !== 'PRE_ROLL') return { ok: false, reason: 'wrong-phase' };
-    const used = useItem(state, action);
+    const used = useItem(state, action, events);
     if (!used) return { ok: false, reason: 'illegal-item' };
-    return { ok: true, state: { ...used, revision }, events: [{ type: 'ITEM_USED', action }] };
+    return { ok: true, state: { ...used, revision }, events };
   }
 
   if (state.phase !== 'SELECT_MOVE' || action.type !== 'MOVE') return { ok: false, reason: 'wrong-phase' };

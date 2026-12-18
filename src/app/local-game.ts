@@ -1,20 +1,22 @@
-import { tileAt, type BoardPosition } from '../core/board';
+import { positionForProgress, tileAt, type BoardPosition } from '../core/board';
 import { chooseBotAction } from '../core/bots';
-import { currentPlayer } from '../core/movement';
+import { currentPlayer, pieceById, pointOf } from '../core/movement';
 import { applyAction, createGame, legalActions } from '../core/rules';
-import type { Action, DomainEvent, GameState, ItemAction, PieceId, TileEffect } from '../core/types';
+import type { Action, DomainEvent, GameState, ItemAction, PieceCaptured, PieceId, PieceMoved, TileEffect } from '../core/types';
 import type { RoomView } from '../net/client-controller';
 import { intentFor, type RoomIntent } from '../net/protocol';
 import type { BoardScene } from '../render/board-scene';
 import { COLOR_THEME } from '../render/board-theme';
 import { pointForProgress } from '../render/piece-mesh';
-import { createGameHud, describePosition, ITEM_LABEL, type MatchMode, type RollDisplay } from './game-hud';
+import { createGameHud, describePosition, type MatchMode, type RollDisplay } from './game-hud';
+import { ITEM_LABEL, ITEM_PROMPT, itemTarget } from './item-controls';
 import { BOT_DECISION_MS, COUNTDOWN_MS, HUMAN_DECISION_MS } from './match-timing';
 import type { SceneClock } from './scene-clock';
 
 const CLICK_DISTANCE_PX = 7;
 
 const EFFECT_LABEL: Record<TileEffect, string> = {
+  swap: 'el intercambio', chaos: 'el caos', steal: 'el robo', shield: 'el escudo',
   bomb: 'la bomba', portal: 'el portal', box: 'la caja', trap: 'la trampa', mine: 'la mina',
 };
 
@@ -29,12 +31,16 @@ export function createLocalGame(
   let durationMs = 0;
   let deadline = Infinity;
   let selected: PieceId | null = null;
-  let mineTarget: number | null = null;
+  let targetKey = '';
   let itemMode = false;
   let lastRoll: RollDisplay | null = null;
   let online: { send(intent: RoomIntent): boolean; close(): void } | null = null;
   let roomView: RoomView | null = null;
-  let busy: { until: number; seat: number; round: number; kind: 'roll' | 'move' } | null = null;
+  let busy: {
+    until: number; seat: number; round: number; kind: 'roll' | 'move';
+    afterRoll?: readonly (PieceMoved | PieceCaptured)[];
+    keepDeadline?: boolean;
+  } | null = null;
   let notice = 'Con un 5 puedes sacar una ficha de casa.';
   let pointer: { id: number; x: number; y: number } | null = null;
   let dirty = true;
@@ -54,20 +60,24 @@ export function createLocalGame(
 
   function clearSelection() {
     selected = null;
-    mineTarget = null;
+    targetKey = '';
     itemMode = false;
   }
 
   function pendingAction(items: readonly ItemAction[]): Action | null {
     if (itemMode) {
-      return items.find((action) => action.item === 'SHIELD' ? action.pieceId === selected : action.tileIndex === mineTarget) ?? null;
+      return items.find((action) => {
+        if (action.item === 'SHIELD') return action.pieceId === selected;
+        if (action.item === 'DOUBLE_TURN' || action.item === 'TRICK_DIE') return true;
+        return itemTarget(state, action)?.key === targetKey;
+      }) ?? null;
     }
     const choice = state.legalChoices.find(({ pieceId }) => pieceId === selected);
     return choice ? { type: 'MOVE', actor: state.currentSeat, pieceId: choice.pieceId } : null;
   }
 
   function selectionDestination(): BoardPosition | undefined {
-    if (itemMode) return mineTarget === null ? undefined : tileAt(mineTarget);
+    if (itemMode) return undefined;
     const choice = state.legalChoices.find(({ pieceId }) => pieceId === selected);
     const piece = currentPlayer(state).pieces.find(({ id }) => id === selected);
     return choice && piece ? pointForProgress(piece, choice.to) : undefined;
@@ -89,8 +99,10 @@ export function createLocalGame(
     }
     if (itemMode) {
       for (const action of items) {
-        if (action.item === 'SHIELD') pieces.push(action.pieceId);
-        else destinations.set(tileAt(action.tileIndex), action.tileIndex === mineTarget);
+        if ('pieceId' in action) pieces.push(action.pieceId);
+        if ('targetId' in action && (action.item === 'MAGNET' || action.pieceId === selected)) pieces.push(action.targetId);
+        const point = itemDestination(action);
+        if (point) destinations.set(point, itemTarget(state, action)?.key === targetKey);
       }
     }
     scene.showChoices(pieces, selected, destinations);
@@ -99,9 +111,9 @@ export function createLocalGame(
     let message = notice;
     if (busy) message = busy.kind === 'roll' ? 'El dado está rodando.' : 'Las fichas están en movimiento.';
     else if (roomView?.pending) message = 'Esperando la confirmación de la sala.';
-    else if (itemMode) message = player.inventory === 'MINE'
-      ? 'Elige una casilla iluminada para colocar la mina.'
-      : 'Elige la ficha que llevará el escudo.';
+    else if (itemMode && player.inventory) message = ITEM_PROMPT[player.inventory];
+    else if (state.phase === 'ROLL_CHOICE') message = human
+      ? 'Elige un dado. Si se agota el tiempo se usa el primero.' : 'El jugador está eligiendo un dado.';
     else if (human && state.phase === 'SELECT_MOVE') {
       const piece = player.pieces.find(({ id }) => id === selected);
       const choice = choices.find(({ pieceId }) => pieceId === selected);
@@ -134,9 +146,22 @@ export function createLocalGame(
         texts.push(`${color} consigue ${ITEM_LABEL[event.item].toLowerCase()}.`);
       } else if (event.type === 'ITEM_USED') {
         texts.push(`${color} usa ${ITEM_LABEL[event.action.item].toLowerCase()}.`);
-      } else if (event.type === 'TILE_EFFECT' && event.effect !== 'box') {
+      } else if (event.type === 'GLOBAL_EVENT') {
+        const target = event.targetSeat === null ? null : COLOR_THEME[state.players[event.targetSeat]!.color].name;
+        const names = {
+          BOMB_RAIN: 'Lluvia de bombas. Nuevas minas neutrales.',
+          REVERSE_PORTALS: 'Los portales cambian de sentido.',
+          GLOBAL_MOVE: 'Movimiento global de dos pasos.',
+          STEAL_TURN: target ? target + ' pierde su próximo turno.' : 'Empate total. Nadie pierde turno.',
+        };
+        texts.push(names[event.event]);
+      } else if (event.type === 'TURN_SKIPPED') {
+        texts.push(COLOR_THEME[state.players[event.seat]!.color].name + ' se salta el turno.');
+      } else if (event.type === 'TILE_EFFECT' && event.effect !== 'chaos') {
+        if (event.effect === 'box' && !event.blocked) continue;
         const label = EFFECT_LABEL[event.effect];
-        texts.push(event.blocked === 'shield' ? `El escudo absorbió el efecto de ${label}.`
+        texts.push(event.blocked === 'unavailable' ? (event.effect === 'box' ? 'Inventario lleno.' : 'Sin objetivo para ' + label + '.')
+          : event.blocked === 'shield' ? `El escudo absorbió el efecto de ${label}.`
           : event.blocked === 'destination' ? `El destino de ${label} está ocupado.`
           : event.effect === 'trap' ? 'La trampa bloquea la ficha en el próximo turno.'
           : `Se activó ${label}.`);
@@ -158,12 +183,17 @@ export function createLocalGame(
     const moves = events.filter((event) => event.type === 'PIECE_MOVED' || event.type === 'PIECE_CAPTURED');
     if (roll) {
       lastRoll = { value: roll.value, seat: roll.seat };
-      busy = { until: scene.startRoll(roll.value, atMs), seat: before.currentSeat, round: before.round, kind: 'roll' };
+      busy = {
+        until: scene.startRoll(roll.value, atMs), seat: before.currentSeat, round: before.round, kind: 'roll', afterRoll: moves,
+      };
     } else if (moves.length) {
-      busy = { until: scene.animateMoves(moves, atMs), seat: before.currentSeat, round: before.round, kind: 'move' };
+      busy = {
+        until: scene.animateMoves(moves, atMs), seat: before.currentSeat, round: before.round, kind: 'move',
+        keepDeadline: currentPlayer(before).kind === 'human' && events.some((event) => event.type === 'ITEM_USED'),
+      };
     } else {
       scene.settle(state, atMs);
-      if (!online && currentPlayer(state).kind === 'bot') schedule(atMs);
+      if (!online && (currentPlayer(state).kind === 'bot' || before.phase !== next.phase)) schedule(atMs);
     }
     dirty = true;
   }
@@ -247,29 +277,39 @@ export function createLocalGame(
     dispatch({ type: 'ROLL', actor: state.currentSeat });
   }
 
+  function itemDestination(action: ItemAction): BoardPosition | undefined {
+    if (action.item === 'MINE') return tileAt(action.tileIndex);
+    if (action.item === 'PORTAL' && action.pieceId === selected) {
+      const own = pieceById(state, selected);
+      return positionForProgress(own.owner, Number(own.progress) + action.delta);
+    }
+    return undefined;
+  }
+
+  function chooseItem(action: ItemAction | undefined) {
+    selected = action && 'pieceId' in action ? action.pieceId : null;
+    targetKey = action ? itemTarget(state, action)?.key ?? '' : '';
+    refresh();
+  }
+
   function select(id: PieceId): void {
     if (!canControl()) return;
-    const available = itemMode
-      ? availableItems().some((action) => action.item === 'SHIELD' && action.pieceId === id)
-      : state.legalChoices.some(({ pieceId }) => pieceId === id);
-    if (!available) return;
+    if (itemMode) {
+      const items = availableItems();
+      const point = pointOf(pieceById(state, id));
+      const targeted = items.find((action) => ('targetId' in action && action.targetId === id
+        && (action.item === 'MAGNET' || action.pieceId === selected))
+        || (action.item === 'PORTAL' && point && itemDestination(action) === point));
+      if (targeted) return chooseItem(targeted);
+      if (!items.some((action) => 'pieceId' in action && action.pieceId === id)) return;
+    } else if (!state.legalChoices.some(({ pieceId }) => pieceId === id)) return;
     selected = id;
+    targetKey = '';
     refresh();
   }
 
-  function selectMine(index: number) {
-    if (!itemMode || !availableItems().some((action) => action.item === 'MINE' && action.tileIndex === index)) return;
-    mineTarget = index;
-    refresh();
-  }
-
-  function mineChange() {
-    if (hud.mineTargets.value === '') {
-      mineTarget = null;
-      refresh();
-    } else {
-      selectMine(Number(hud.mineTargets.value));
-    }
+  function targetChange() {
+    chooseItem(availableItems().find((action) => itemTarget(state, action)?.key === hud.itemTargets.value));
   }
 
   function toggleItem() {
@@ -322,12 +362,20 @@ export function createLocalGame(
         dirty = true;
       } else if (busy && now >= busy.until) {
         const atMs = busy.until;
+        if (busy.afterRoll?.length) {
+          // A roll without a legal move can still end a round with a global movement.
+          scene.showDiceFace(lastRoll!.value);
+          busy = { kind: 'move', seat: busy.seat, round: busy.round, until: scene.animateMoves(busy.afterRoll, atMs) };
+          dirty = true;
+          continue;
+        }
+        const keepDeadline = busy.keepDeadline;
         busy = null;
         scene.settle(state, atMs);
         if (state.winner) {
           mode = 'results';
           if (!online) durationMs = atMs - startedAt;
-        } else if (!online) {
+        } else if (!online && !keepDeadline) {
           schedule(atMs);
         }
         dirty = true;
@@ -381,8 +429,10 @@ export function createLocalGame(
     } else if (hit?.kind === 'dice') {
       roll();
     } else if (hit?.kind === 'destination') {
-      if (itemMode && hit.point.zone === 'common') selectMine(hit.point.index);
-      else if (hit.point === selectionDestination()) confirm();
+      if (itemMode) {
+        const target = availableItems().find((action) => itemDestination(action) === hit.point);
+        if (target) chooseItem(target);
+      } else if (hit.point === selectionDestination()) confirm();
     }
   }
 
@@ -400,7 +450,12 @@ export function createLocalGame(
   hud.roll.addEventListener('click', roll, options);
   hud.confirm.addEventListener('click', confirm, options);
   hud.itemToggle.addEventListener('click', toggleItem, options);
-  hud.mineTargets.addEventListener('change', mineChange, options);
+  hud.itemTargets.addEventListener('change', targetChange, options);
+  hud.dieButtons.forEach((button, index) => button.addEventListener('click', () => {
+    if (canControl() && state.phase === 'ROLL_CHOICE') {
+      dispatch({ type: 'CHOOSE_DIE', actor: state.currentSeat, index: index === 0 ? 0 : 1 });
+    }
+  }, options));
   hud.start.addEventListener('click', startMatch, options);
   hud.returnToMenu.addEventListener('click', returnToMenu, options);
   canvas.addEventListener('pointerdown', pointerDown, options);

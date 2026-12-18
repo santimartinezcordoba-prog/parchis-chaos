@@ -155,6 +155,10 @@
                   <span>Tirar dado</span><kbd>Espacio</kbd>
                 </button>
               </div>
+              <div class="die-options" role="group" aria-label="Elige un dado" hidden>
+                <button type="button" disabled></button>
+                <button type="button" disabled></button>
+              </div>
               <div class="turn-note">
                 <p class="turn-message" role="status"></p>
                 <p class="turn-timer" aria-label="Tiempo de decisión">—</p>
@@ -167,7 +171,7 @@
                 <p class="inventory-value">Vacío</p>
               </div>
               <button type="button" class="item-toggle" aria-pressed="false" disabled>Usar</button>
-              <select class="mine-targets" aria-label="Casilla para la mina" disabled hidden></select>
+              <select class="item-targets" aria-label="Casilla para la mina" disabled hidden></select>
             </section>
 
             <section aria-labelledby="piece-heading">

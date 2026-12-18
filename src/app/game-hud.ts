@@ -1,12 +1,12 @@
 import { positionForProgress } from '../core/board';
-import type { Action, GameState, Item, ItemAction, Piece, PieceId, Player, Progress } from '../core/types';
+import type { Action, GameState, ItemAction, Piece, PieceId, Player, Progress } from '../core/types';
 import { makeIconCanvas } from '../render/board-print';
 import { COLOR_THEME } from '../render/board-theme';
+import { ITEM_CONFIRM, ITEM_LABEL, ITEM_PROMPT, itemTarget } from './item-controls';
 import { required } from './dom';
 import { formatDuration } from './match-timing';
 
 export type RollDisplay = Readonly<{ value: number; seat: number }>;
-export const ITEM_LABEL: Record<Item, string> = { SHIELD: 'Escudo', MINE: 'Bomba portátil' };
 export type MatchMode = 'menu' | 'room' | 'countdown' | 'playing' | 'results';
 
 export function describePosition(piece: Piece, progress: Progress): string {
@@ -30,7 +30,10 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
   const message = required<HTMLElement>('.turn-message', panel);
   const inventory = required<HTMLElement>('.inventory-value', panel);
   const itemToggle = required<HTMLButtonElement>('.item-toggle', panel);
-  const mineTargets = required<HTMLSelectElement>('.mine-targets', panel);
+  const itemTargets = required<HTMLSelectElement>('.item-targets', panel);
+  const diceRow = required<HTMLElement>('.dice-row', panel);
+  const dieOptions = required<HTMLElement>('.die-options', panel);
+  const dieButtons = Array.from(dieOptions.querySelectorAll('button'));
   const pieceButtons = Array.from(panel.querySelectorAll<HTMLButtonElement>('.piece-button'));
   const playerList = required('.player-progress', panel);
   const menu = required<HTMLElement>('.match-menu', viewer);
@@ -61,7 +64,7 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
   let mode: MatchMode | undefined;
 
   return {
-    roll, confirm, itemToggle, mineTargets, pieceButtons, start, returnToMenu,
+    roll, confirm, itemToggle, itemTargets, dieButtons, pieceButtons, start, returnToMenu,
     updateTime(seconds: number | null, counting: number | null) {
       timer.textContent = seconds === null ? '—' : `${seconds} s`;
       if (counting !== null) countdownValue.textContent = String(counting);
@@ -106,23 +109,34 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
 
       roll.disabled = !view.human || view.state.phase !== 'PRE_ROLL';
       confirm.disabled = !view.human || view.pending === null;
-      confirm.textContent = view.itemMode
-        ? current.inventory === 'MINE' ? 'Colocar mina' : 'Proteger ficha'
-        : 'Mover ficha';
+      const dice = view.state.dieOptions;
+      dieOptions.hidden = !dice || view.mode !== 'playing';
+      dieButtons.forEach((button, index) => {
+        const value = dice?.[index];
+        if (value) {
+          const face = document.createElement('strong');
+          face.textContent = String(value);
+          button.replaceChildren('Dado ' + (index + 1), face);
+          button.setAttribute('aria-label', 'Dado ' + (index + 1) + ' · ' + value);
+        }
+        button.disabled = !view.human || !dice;
+      });
+      diceRow.hidden = !dieOptions.hidden;
+      confirm.textContent = view.itemMode && current.inventory ? ITEM_CONFIRM[current.inventory] : 'Mover ficha';
+      inventory.title = current.inventory ? ITEM_PROMPT[current.inventory] : '';
       inventory.textContent = current.inventory ? ITEM_LABEL[current.inventory] : 'Vacío';
       itemToggle.disabled = !view.human || !view.items.length;
       itemToggle.textContent = view.itemMode ? 'Cancelar' : 'Usar';
       itemToggle.setAttribute('aria-pressed', String(view.itemMode));
-      mineTargets.hidden = !view.itemMode || current.inventory !== 'MINE';
-      mineTargets.disabled = mineTargets.hidden || !view.human;
-      if (!mineTargets.hidden) {
-        const options = [new Option('Elige una casilla', '')];
-        for (const action of view.items) {
-          if (action.item === 'MINE') options.push(new Option(`Casilla ${action.tileIndex}`, String(action.tileIndex)));
-        }
-        mineTargets.replaceChildren(...options);
-        mineTargets.value = view.pending?.type === 'USE_ITEM' && view.pending.item === 'MINE'
-          ? String(view.pending.tileIndex) : '';
+      const targets = view.itemMode ? view.items.map((action) => itemTarget(view.state, action)).filter((v) => v !== null) : [];
+      itemTargets.hidden = !targets.length;
+      itemTargets.disabled = itemTargets.hidden || !view.human;
+      if (!itemTargets.hidden) {
+        const mine = current.inventory === 'MINE';
+        itemTargets.setAttribute('aria-label', mine ? 'Casilla para la mina' : 'Objetivo de ' + ITEM_LABEL[current.inventory!]);
+        itemTargets.replaceChildren(new Option(mine ? 'Elige una casilla' : 'Elige el objetivo', ''),
+          ...targets.map(({ label, key }) => new Option(label, key)));
+        itemTargets.value = view.pending?.type === 'USE_ITEM' ? itemTarget(view.state, view.pending)?.key ?? '' : '';
       }
 
       pieceButtons.forEach((button, index) => {
@@ -143,6 +157,7 @@ export function createGameHud(viewer: HTMLElement, players: readonly Player[]) {
         if (!player) continue;
         number.textContent = `${player.pieces.filter(({ progress }) => progress === 'FINISH').length}/4`;
         row.toggleAttribute('data-current', view.seat === player.seat);
+        row.querySelector('span')!.textContent = COLOR_THEME[color].name + (player.skipNext ? ' · Salta' : '');
         row.title = online ? COLOR_THEME[color].name : `${COLOR_THEME[color].name}, ${player.kind === 'human' ? 'tú' : 'bot'}`;
       }
 

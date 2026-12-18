@@ -1,0 +1,45 @@
+Vitest
+Test Files  5 passed (5)
+Tests  72 passed (72)
+Duration  3.77s (tests 39%, import 31%, transform 25%, worker 4%)
+
+Playwright
+✓   1 tests/e2e/game.spec.ts:45:1 › arranca con cuenta atrás, usa Rapier y comprueba la salida y el avance por nodos (14.6s)
+✓   2 tests/e2e/game.spec.ts:96:1 › pasa al color siguiente con una tirada vacía y resuelve el plazo de 30 segundos (4.5s)
+✓   3 tests/e2e/game.spec.ts:110:1 › completa una partida local real, muestra estadísticas y permite volver al menú (8.6s)
+✓   4 tests/e2e/game.spec.ts:158:1 › usa la bomba portátil y el escudo desde el inventario del jugador (15.8s)
+✓   5 tests/e2e/game.spec.ts:178:1 › elige el segundo dado trucado con un plazo nuevo y conserva el RNG (13.6s)
+✓   6 tests/e2e/game.spec.ts:195:1 › aplica el objetivo del portal portátil sin reiniciar el reloj de tirada (9.1s)
+✓   7 tests/e2e/game.spec.ts:213:3 › controles táctiles › selecciona la ficha 3D con un toque y confirma con el HUD (8.5s)
+✓   8 tests/e2e/game.spec.ts:232:1 › confirma intercambio, imán, sabotaje y doble turno desde el panel (43.5s)
+✓   9 tests/e2e/online.spec.ts:29:1 › sincroniza dos identidades anónimas y cuatro revisiones por Supabase Realtime (1.1m)
+✓  10 tests/e2e/online.spec.ts:191:1 › migra al perder el anfitrión, respeta el plazo y reanuda con un bot (1.2m)
+✓  11 tests/e2e/scene.spec.ts:3:1 › renderiza en 3D y actualiza los contadores de F3 (4.0s)
+✓  12 tests/e2e/scene.spec.ts:32:1 › orbita, amplía y vuelve a encuadrar el tablero desde el teclado (9.2s)
+✓  13 tests/e2e/scene.spec.ts:72:1 › mantiene el reloj virtual disponible durante la inspección del tablero (2.6s)
+✓  14 tests/e2e/scene.spec.ts:87:3 › ventana estrecha y tacto › encuadra la vista cenital y opera los botones con tacto (6.7s)
+14 passed (4.7m)
+
+Supabase local · partida completa y transferencia
+✔ dos identidades y un bot completan una partida por Realtime (257035.787892ms)
+ℹ Revisión 583, ganador red, objetos humanos 12, elecciones 2
+✔ transfiere una solicitud pendiente exactamente una vez y suspende al quedar vacía (771.962883ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 267569.437256
+
+Supabase local · cambio de anfitrión con elección de dado
+✔ migra durante el dado trucado sin repetir el sorteo ni ampliar el plazo (1262.577275ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1937.744015

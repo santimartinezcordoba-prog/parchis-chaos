@@ -6,7 +6,13 @@ Contrato de red de las sesiones 5 y 6 a partir de las páginas 07–08 de la esp
 
 Las migraciones se aplican en orden. `20261218170000_lobby.sql` establece el vestíbulo y `20261218180000_network_match.sql` añade el ciclo de partida, la presencia y los resultados. El vestíbulo admite plazas libres. Los humanos ocupan los primeros índices, seguidos de los bots reservados en `rooms.bot_count`. Al iniciar, Postgres comprueba el rol y que cada persona esté conectada y lista, valida la composición y fija la capacidad a las plazas ocupadas.
 
-El anfitrión procesa las intenciones `ROLL`, `MOVE` y `USE_ITEM` con el motor compartido. También ejecuta las decisiones de los bots. Cuando vence el plazo de una persona, aplica `TIMEOUT`. La RPC reserva la confirmación automática al anfitrión y da prioridad a una intención recibida a tiempo. Una acción inválida se rechaza sin alterar el plazo. Usar un objeto conserva el plazo de la tirada.
+El anfitrión procesa las intenciones `ROLL`, `MOVE`, `CHOOSE_DIE` y `USE_ITEM` con el motor compartido. También ejecuta las decisiones de los bots. Cuando vence el plazo de una persona, aplica `TIMEOUT`. La RPC reserva la confirmación automática al anfitrión y da prioridad a una intención recibida a tiempo. Una acción inválida se rechaza sin alterar el plazo. Usar un objeto conserva el plazo de la tirada mientras la fase siga en `PRE_ROLL`.
+
+La migración `20261218190000_chaos_actions.sql` amplía las solicitudes de objeto. La RPC comprueba el formato de ficha, rival, dirección o casilla y rechaza campos adicionales. El anfitrión contrasta el objetivo con las acciones legales. Los eventos globales y los saltos de turno se resuelven dentro de la transición de la acción que los provoca.
+
+El dado trucado consume dos sorteos en `USE_ITEM`. El estado confirmado contiene ambas opciones, el estado del generador ya avanzado y el plazo de 30 segundos de `ROLL_CHOICE`. El cliente envía `{"type":"CHOOSE_DIE","index":1}` para seleccionar el segundo dado. Solo se acepta el índice 0 o 1. Al vencer se aplica el índice 0. La elección mantiene el generador y actualiza `last_roll` con el resultado elegido.
+
+Al actualizar la instalación, la migración añade campos iniciales de eventos, dirección, dados y saltos a los estados anteriores. Conserva la revisión, el plazo y el generador. Conviene actualizar todos los navegadores a la misma versión antes de reanudar una sala.
 
 Cada pestaña conserva el id de sala y el UID en `sessionStorage`. Al recargar, el cliente contrasta el UID con Supabase Auth y lee el estado autorizado. La salida voluntaria durante la partida conserva la plaza y comunica la desconexión. Un perfil que vuelve puede entrar por código. Si nadie envía pulsos, la partida queda sin autoridad efectiva al expirar el último pulso. La RPC evalúa la caducidad en la siguiente llamada y marca la sala suspendida cuando detecta la última salida.
 

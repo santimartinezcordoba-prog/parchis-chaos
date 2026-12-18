@@ -87,6 +87,15 @@ test('sincroniza dos identidades anónimas y cuatro revisiones por Supabase Real
       request, token, 'chaos_submit_action',
       { p_room_id: id, p_epoch: epoch, p_action_id: actionId, p_base_revision: base, p_payload: payload },
     );
+    for (const payload of [
+      { type: 'CHOOSE_DIE', index: 0 },
+      { type: 'USE_ITEM', item: 'TRICK_DIE', value: 6 },
+      { type: 'USE_ITEM', item: 'PORTAL', pieceId: 'red:0', delta: 8 },
+      { type: 'USE_ITEM', item: 'SWAP', pieceId: 'red:0', targetId: 'green:4' },
+    ]) {
+      const bad = await submit(hostUser.token, 0, payload);
+      expect(await bad.json()).toMatchObject({ message: 'BAD_ACTION' });
+    }
     const illegalTurn = await submit(guestUser.token, 0, { type: 'ROLL' });
     expect(illegalTurn.ok()).toBe(false);
     expect(await illegalTurn.json()).toMatchObject({ message: 'WRONG_TURN' });

@@ -782,7 +782,34 @@ kbd {
   font-weight: 720;
 }
 
-.mine-targets {
+.die-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.game-panel .die-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  background: var(--accent);
+  color: #251b28;
+  font: 800 13px var(--mono);
+}
+
+.die-options strong {
+  width: 30px;
+  border-radius: 6px;
+  background: #fff3da;
+  box-shadow: 0 3px #ce9026;
+  font: 900 20px/30px var(--mono);
+}
+
+.item-targets {
+  min-width: 0;
   grid-column: 1 / -1;
   width: 100%;
   min-height: 44px;

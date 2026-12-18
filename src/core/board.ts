@@ -6,7 +6,7 @@ export const FINISH_PROGRESS = COMMON_LENGTH + CORRIDOR_LENGTH;
 
 export const BOARD_COLORS = ['red', 'yellow', 'green', 'blue'] as const;
 export type BoardColor = (typeof BOARD_COLORS)[number];
-export type TileKind = 'normal' | 'safe' | 'bomb' | 'portal' | 'box' | 'trap';
+export type TileKind = 'normal' | 'safe' | 'bomb' | 'portal' | 'box' | 'trap' | 'swap' | 'steal' | 'chaos' | 'shield';
 
 export type GridPoint = Readonly<{ col: number; row: number }>;
 
@@ -51,7 +51,9 @@ export const COMMON_TILES: readonly CommonTile[] = Array.from({ length: COMMON_L
     zone: 'common',
     index,
     sector: BOARD_COLORS[sector]!,
-    kind: SPECIAL_OFFSETS[offset] ?? 'normal',
+    kind: offset === 12 ? (sector % 2 === 0 ? 'swap' : 'steal')
+      : offset === 15 ? (sector % 2 === 0 ? 'chaos' : 'shield')
+      : SPECIAL_OFFSETS[offset] ?? 'normal',
   };
 });
 
@@ -98,4 +100,12 @@ export function positionForProgress(color: BoardColor, progress: number): BoardP
   if (progress < COMMON_LENGTH) return tileAt((route.start + progress) % COMMON_LENGTH);
   if (progress === FINISH_PROGRESS) return FINISH;
   return route.corridor[progress - COMMON_LENGTH]!;
+}
+
+export function commonProgress(color: BoardColor, index: number): number {
+  return (index - ROUTES[color].start + COMMON_LENGTH) % COMMON_LENGTH;
+}
+
+export function portalDelta(sector: BoardColor, direction: 1 | -1): number {
+  return (sector === 'red' || sector === 'green' ? 4 : -4) * direction;
 }

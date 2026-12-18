@@ -39,11 +39,9 @@ export type ActionStatus = 'pending' | 'accepted' | 'rejected';
 
 export function intentFor(action: Action): RoomIntent | undefined {
   if (action.type === 'TIMEOUT') return undefined;
-  if (action.type === 'ROLL') return { type: 'ROLL' };
-  if (action.type === 'MOVE') return { type: 'MOVE', pieceId: action.pieceId };
-  return action.item === 'SHIELD'
-    ? { type: action.type, item: action.item, pieceId: action.pieceId }
-    : { type: action.type, item: action.item, tileIndex: action.tileIndex };
+  const { actor, ...intent } = action;
+  void actor;
+  return intent;
 }
 
 export function asCoreAction(intent: RoomIntent, actor: number): TurnAction {

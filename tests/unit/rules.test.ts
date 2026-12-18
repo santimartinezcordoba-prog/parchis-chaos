@@ -225,7 +225,7 @@ describe('hito local, capturas y efectos', () => {
     expect(blueMove.state.stats.effects.portal).toBe(1);
   });
 
-  it('entrega uno de los dos objetos sin volver a tirar el RNG si el inventario está lleno', () => {
+  it('sortea un objeto al abrir la caja y conserva el RNG si el inventario está lleno', () => {
     const stocked = withItem(withPieces(3, [5]), 'SHIELD');
     const before = accept(stocked, roll()).state;
     const after = accept(before, { type: 'MOVE', actor: 0, pieceId: 'red:0' });
@@ -234,7 +234,7 @@ describe('hito local, capturas y efectos', () => {
     expect(after.events.some(({ type }) => type === 'ITEM_FOUND')).toBe(false);
 
     const opened = moveRed(withPieces(3, [5]));
-    expect(['SHIELD', 'MINE']).toContain(opened.state.players[0]!.inventory);
+    expect(opened.state.players[0]!.inventory).toBe('SWAP');
     expect(opened.events.some(({ type }) => type === 'ITEM_FOUND')).toBe(true);
   });
 

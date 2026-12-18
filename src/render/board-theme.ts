@@ -12,6 +12,10 @@ export const TILE_THEME = {
   bomb: { label: 'Bomba', icon: 'bomb', color: '#ffa6a3' },
   portal: { label: 'Portal', icon: 'portal', color: '#87deef' },
   box: { label: 'Caja', icon: 'box', color: '#ffd574' },
+  swap: { label: 'Intercambio', icon: 'swap', color: '#67e2ce' },
+  steal: { label: 'Robo', icon: 'steal', color: '#ffac72' },
+  chaos: { label: 'Caos', icon: 'chaos', color: '#ff8bce' },
+  shield: { label: 'Escudo', icon: 'shield', color: '#a5caff' },
   trap: { label: 'Trampa', icon: 'trap', color: '#a5dc95' },
 } as const satisfies Record<Exclude<TileKind, 'normal'>, { label: string; icon: string; color: string }>;
 
@@ -25,6 +29,10 @@ export const ICONS = {
   portal: ['01110', '11011', '10101', '11011', '01110'],
   box: ['11111', '10001', '10101', '10001', '11111'],
   trap: ['00100', '01110', '11011', '11011', '11111'],
+  swap: ['00010', '11111', '01010', '11111', '01000'],
+  steal: ['01010', '11111', '10101', '11111', '01010'],
+  chaos: ['00111', '01110', '11111', '01100', '11000'],
+  shield: ['11111', '10101', '11011', '01110', '00100'],
   goal: ['10001', '01010', '11111', '01110', '11011'],
 } as const;
 

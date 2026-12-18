@@ -131,48 +131,80 @@ test('completa una partida local real, muestra estadísticas y permite volver al
   expect((await sceneSnapshot(page)).game).toMatchObject({ phase: 'PRE_ROLL', winner: null, revision: 0 });
 });
 
+async function prepare(page: Page, seed: number, inputs: readonly ('ROLL' | PieceId)[]) {
+  await start(page, seed);
+  await advance(page, 3000);
+  await page.evaluate((sequence) => {
+    const chaos = window.chaos!;
+    function waitForRed() {
+      for (let steps = 0; steps < 80; steps += 1) {
+        const snap = chaos.snapshot();
+        if (snap.game.currentSeat === 0 && !snap.diceInMotion && !snap.moving) return;
+        if (snap.nextEventAt === null) break;
+        chaos.adelantar(Math.max(0, snap.nextEventAt - snap.elapsedMs) + 1);
+      }
+      throw new Error('No volvió el turno rojo.');
+    }
+    for (const input of sequence) {
+      waitForRed();
+      const accepted = chaos.dispatch(input === 'ROLL' ? { type: 'ROLL', actor: 0 }
+        : { type: 'MOVE', actor: 0, pieceId: input });
+      if (!accepted) throw new Error(`Acción esperada rechazada: ${input}`);
+    }
+    waitForRed();
+  }, inputs);
+}
+
 test('usa la bomba portátil y el escudo desde el inventario del jugador', async ({ page }) => {
   test.setTimeout(60_000);
 
-  async function prepare(seed: number, inputs: readonly ('ROLL' | PieceId)[]) {
-    await start(page, seed);
-    await advance(page, 3000);
-    await page.evaluate((sequence) => {
-      const chaos = window.chaos!;
-      function waitForRed() {
-        for (let steps = 0; steps < 80; steps += 1) {
-          const snap = chaos.snapshot();
-          if (snap.game.currentSeat === 0 && !snap.diceInMotion && !snap.moving) return;
-          if (snap.nextEventAt === null) break;
-          chaos.adelantar(Math.max(0, snap.nextEventAt - snap.elapsedMs) + 1);
-        }
-        throw new Error('No volvió el turno rojo.');
-      }
-      for (const input of sequence) {
-        waitForRed();
-        const accepted = chaos.dispatch(input === 'ROLL' ? { type: 'ROLL', actor: 0 }
-          : { type: 'MOVE', actor: 0, pieceId: input });
-        if (!accepted) throw new Error(`Acción esperada rechazada: ${input}`);
-      }
-      waitForRed();
-    }, inputs);
-  }
-
-  await prepare(3, ['ROLL', 'red:0', 'ROLL', 'red:1', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  await prepare(page, 295, ['ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
   await expect(page.locator('.inventory-value')).toHaveText('Bomba portátil');
   await page.getByRole('button', { name: 'Usar', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Casilla para la mina' }).selectOption('1');
+  await page.getByRole('combobox', { name: 'Casilla para la mina' }).selectOption('11');
   await page.getByRole('button', { name: 'Colocar mina' }).click();
-  expect((await sceneSnapshot(page)).game.mines).toContainEqual({ owner: 'red', tileIndex: 1 });
+  expect((await sceneSnapshot(page)).game.mines).toContainEqual({ owner: 'red', tileIndex: 11 });
   await expect(page.locator('.inventory-value')).toHaveText('Vacío');
 
-  await prepare(12, ['ROLL', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  await prepare(page, 739, ['ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
   await expect(page.locator('.inventory-value')).toHaveText('Escudo');
   await page.getByRole('button', { name: 'Usar', exact: true }).click();
-  await page.getByRole('button', { name: 'Ficha 1, Casilla 11' }).click();
+  await page.getByRole('button', { name: 'Ficha 1, Casilla 14' }).click();
   await page.getByRole('button', { name: 'Proteger ficha' }).click();
   expect((await sceneSnapshot(page)).game.players[0]!.pieces[0]!.shieldExpiry).not.toBeNull();
-  await expect(page.getByRole('button', { name: 'Ficha 1, Casilla 11, Escudo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ficha 1, Casilla 14, Escudo' })).toBeVisible();
+});
+
+test('elige el segundo dado trucado con un plazo nuevo y conserva el RNG', async ({ page }) => {
+  test.setTimeout(60_000);
+  await prepare(page, 357, ['ROLL', 'red:0', 'ROLL', 'red:1', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  await advance(page, 12_000);
+  await page.getByRole('button', { name: 'Usar', exact: true }).click();
+  await page.getByRole('button', { name: 'Tirar dos dados' }).click();
+  await advance(page, 0);
+  const choice = await sceneSnapshot(page);
+  expect(choice.game).toMatchObject({ phase: 'ROLL_CHOICE', dieOptions: [5, 3] });
+  await expect(page.locator('.turn-timer')).toHaveText('30 s');
+  if (process.env.CHAOS_DICE_CAPTURE) await page.screenshot({ path: process.env.CHAOS_DICE_CAPTURE, fullPage: true });
+  await page.getByRole('button', { name: 'Dado 2 · 3' }).click();
+  await advanceToNext(page);
+  await expect(page.locator('.die-face')).toHaveText('3');
+  expect((await sceneSnapshot(page)).game).toMatchObject({ phase: 'SELECT_MOVE', dice: 3, rngState: choice.game.rngState });
+});
+
+test('aplica el objetivo del portal portátil sin reiniciar el reloj de tirada', async ({ page }) => {
+  test.setTimeout(60_000);
+  await prepare(page, 233, ['ROLL', 'red:0', 'ROLL', 'red:1', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  const before = await advance(page, 10_000);
+  await page.getByRole('button', { name: 'Usar', exact: true }).click();
+  const confirm = page.getByRole('button', { name: 'Cruzar portal' });
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('combobox', { name: 'Objetivo de Portal portátil' }).selectOption('red:0/-4');
+  await confirm.click();
+  const after = await advanceToNext(page);
+  expect(after.game.players[0]!.pieces[0]!.progress).toBe(8);
+  expect(after.game.players[0]!.inventory).toBeNull();
+  expect(after.nextEventAt).toBe(before.nextEventAt);
 });
 
 test.describe('controles táctiles', () => {
@@ -195,4 +227,41 @@ test.describe('controles táctiles', () => {
     await expect(page.locator('.turn-color')).toHaveText('Amarillo');
     expect((await sceneSnapshot(page)).game.players[0]!.pieces[0]!.progress).toBe(0);
   });
+});
+
+test('confirma intercambio, imán, sabotaje y doble turno desde el panel', async ({ page }) => {
+  test.setTimeout(120_000);
+  async function useItem(name: string, confirmation: string, target?: string) {
+    await expect(page.locator('.inventory-value')).toHaveText(name);
+    await page.getByRole('button', { name: 'Usar', exact: true }).click();
+    const confirm = page.getByRole('button', { name: confirmation, exact: true });
+    if (target) {
+      await expect(confirm).toBeDisabled();
+      await page.getByRole('combobox', { name: 'Objetivo de ' + name }).selectOption(target);
+    }
+    await confirm.click();
+    const after = await sceneSnapshot(page);
+    expect(after.game.players[0]!.inventory).toBeNull();
+    return after.game;
+  }
+
+  await prepare(page, 302, ['ROLL', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:1', 'ROLL', 'red:0']);
+  const before = (await sceneSnapshot(page)).game;
+  const swapped = await useItem('Intercambio', 'Intercambiar', 'red:0/yellow:0');
+  expect(swapped.players[0]!.pieces[0]!.progress).toBe((17 + Number(before.players[1]!.pieces[0]!.progress)) % 68);
+  expect(swapped.players[1]!.pieces[0]!.progress).toBe(61);
+
+  await prepare(page, 12, ['ROLL', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  const rival = (await sceneSnapshot(page)).game.players[1]!.pieces[1]!;
+  const attracted = await useItem('Imán', 'Atraer ficha', 'yellow:1');
+  expect(attracted.players[1]!.pieces[1]!.progress).toBe(Number(rival.progress) - 2);
+
+  await prepare(page, 857, ['ROLL', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  expect((await sceneSnapshot(page)).game.players[2]!.inventory).not.toBeNull();
+  const sabotaged = await useItem('Sabotaje', 'Sabotear', '2');
+  expect(sabotaged.players[2]!.inventory).toBeNull();
+
+  await prepare(page, 774, ['ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0', 'ROLL', 'red:0']);
+  const doubled = await useItem('Doble turno', 'Reservar extra');
+  expect(doubled.extraPending).toBe(true);
 });

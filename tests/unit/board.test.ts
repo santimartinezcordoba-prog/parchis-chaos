@@ -28,10 +28,10 @@ describe('anillo común', () => {
     });
   });
 
-  it('clasifica las casillas del hito 1 en los cuatro sectores', () => {
-    for (const { start } of Object.values(ROUTES)) {
+  it('clasifica las casillas en los cuatro sectores', () => {
+    for (const [sector, { start }] of Object.values(ROUTES).entries()) {
       expect([0, 8, 3, 6, 10, 13, 12, 15].map((offset) => tileAt(start + offset).kind))
-        .toEqual(['safe', 'safe', 'bomb', 'portal', 'box', 'trap', 'normal', 'normal']);
+        .toEqual(['safe', 'safe', 'bomb', 'portal', 'box', 'trap', sector % 2 ? 'steal' : 'swap', sector % 2 ? 'shield' : 'chaos']);
     }
   });
 

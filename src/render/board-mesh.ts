@@ -3,6 +3,8 @@ import {
   Color,
   CylinderGeometry,
   Group,
+  ExtrudeGeometry,
+  Shape,
   InstancedMesh,
   Mesh,
   MeshStandardMaterial,
@@ -16,6 +18,7 @@ import {
   FINISH,
   ROUTES,
   type CorridorTile,
+  portalDelta,
   tileAt,
   type BoardColor,
   type GridPoint,
@@ -186,6 +189,43 @@ function makeTileBodies(
   return mesh;
 }
 
+function addPortalSigns(board: Group) {
+  const shape = new Shape();
+  shape.moveTo(-0.49, -0.10);
+  shape.lineTo(0.03, -0.10);
+  shape.lineTo(0.03, -0.32);
+  shape.lineTo(0.52, 0);
+  shape.lineTo(0.03, 0.32);
+  shape.lineTo(0.03, 0.10);
+  shape.lineTo(-0.49, 0.10);
+  shape.closePath();
+  const geometry = new ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false });
+  geometry.rotateX(-Math.PI / 2);
+  const portals = COMMON_TILES.filter(({ kind }) => kind === 'portal');
+  const signs = new InstancedMesh(geometry, material('#ffffff'), portals.length);
+  board.add(signs);
+  let previous: number | undefined;
+  function setDirection(direction: 1 | -1) {
+    if (previous === direction) return;
+    previous = direction;
+    const transform = new Object3D();
+    portals.forEach((point, index) => {
+      const { x, z } = worldPoint(point);
+      const forward = portalDelta(point.sector, direction) > 0;
+      const angle = BOARD_COLORS.indexOf(point.sector) * Math.PI / 2;
+      transform.position.set(x - Math.sin(angle), 0.04, z + Math.cos(angle));
+      transform.rotation.y = -angle + (forward ? 0 : Math.PI);
+      transform.updateMatrix();
+      signs.setMatrixAt(index, transform.matrix);
+      signs.setColorAt(index, new Color(forward ? '#72fcea' : '#ff86c0'));
+    });
+    signs.instanceMatrix.needsUpdate = true;
+    signs.instanceColor!.needsUpdate = true;
+  }
+  setDirection(1);
+  return setDirection;
+}
+
 export function createBoardMesh() {
   const board = new Group();
   const paints = {
@@ -228,6 +268,7 @@ export function createBoardMesh() {
   const corridors = makeTileBodies(corridorPrints, tileGeometry, tilePaint);
   board.add(makeWalkways(connections), common, corridors, makeTilePrint([...commonPrints, ...corridorPrints], TILE_WIDTH, TILE_HEIGHT + 0.002));
   const goalSurface = goal(board, paints);
+  const setPortalDirection = addPortalSigns(board);
 
   let objects = 0;
   board.traverse((object) => {
@@ -236,6 +277,7 @@ export function createBoardMesh() {
 
   return {
     board,
+    setPortalDirection,
     pickSurfaces: { common, corridors, goal: goalSurface },
     corridorTiles: corridorPrints.map(({ point }): CorridorTile => point),
     commonCount: common.count,
